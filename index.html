@@ -59,6 +59,9 @@ main.wrap{margin-top:-44px;position:relative;z-index:1}
 .fi{--c:var(--f0);border-top:1px solid var(--line);padding:8px 0;display:grid;gap:6px}
 .fi>label{display:flex;gap:10px;align-items:center;min-height:36px;font-weight:600;color:var(--c)}
 .fi .io{display:grid;grid-template-columns:auto 1fr;gap:12px}.fi .io>div,.fi .io>label{font-size:13.5px;font-weight:600}.fi .io input{margin-top:0}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--kanku);border-radius:10px;overflow:hidden}.seg button{border:0;background:#fff;color:var(--kanku);min-height:46px;font-weight:600}.seg button[aria-pressed=true]{background:var(--kanku);color:#fff}
+.vm{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:13px;color:var(--mute);margin-top:3px}.vm b{display:block;font-size:15.5px;color:var(--ink);font-variant-numeric:tabular-nums}.vm.big{background:#FFF8EC;border-radius:12px;padding:12px}.vm.big b{font-size:19px}
+.g .st.bad{color:#A01313}
 /* function tickets */
 .tickets{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:10px;margin-bottom:16px}
 .ticket{--c:var(--f0);display:flex;flex-direction:column;justify-content:flex-start;text-align:left;background:#fff;border:1px solid var(--line);border-radius:12px;padding:21px 11px 10px;min-width:0;box-shadow:0 3px 10px #5c0a221f;position:relative;overflow:hidden}
@@ -143,6 +146,8 @@ body[data-tab=login]>header{display:none}
 #login form{display:grid;gap:12px}
 @media(max-width:480px){th,td{padding-inline:5px}}
 @media(min-width:760px){.filters{grid-template-columns:repeat(4,1fr)}.tickets{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.ticket{padding:24px 16px 14px}.ticket b{font-size:42px}.g{padding-inline:18px}}
+.tickets.money{grid-template-columns:repeat(2,1fr)}.ticket b.mny{font:600 clamp(19px,5.6vw,28px)/1.1 "Mukta Vaani",system-ui,sans-serif;overflow-wrap:anywhere}
+@media(min-width:760px){.tickets.money{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}}
 </style>
 </head>
 <body data-tab="login">
@@ -162,6 +167,7 @@ body[data-tab=login]>header{display:none}
 <nav id="nav" hidden aria-label="Main menu">
   <button data-act="tab" data-v="guests">Guests</button>
   <button data-act="tab" data-v="summary">Summary</button>
+  <button data-act="tab" data-v="money">Expenses</button>
   <button data-act="tab" data-v="setup">Functions</button>
   <button data-act="tab" data-v="log">History</button>
 </nav>
@@ -182,7 +188,7 @@ const SIDES = ["Groom's side", "Bride's side"];
 const RS = { pending: "Awaiting reply", yes: "Attending", no: "Not attending" };
 const MAX_FILE = 15 * 1024 * 1024, TYPES = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
-const S = { me: null, members: [], functions: [], guests: [], cards: [], settings: { title: "", message: "" }, log: [] };
+const S = { me: null, members: [], vendors: [], expenses: [], functions: [], guests: [], cards: [], settings: { title: "", message: "" }, log: [] };
 const V = { tab: "guests", fn: "", q: "", by: "", cat: "", status: "", sort: "serial", dim: "category", logBy: "", logLimit: 100, last: null };
 const fnColor = id => `--c:var(--f${Math.max(0, S.functions.findIndex(f => f.id === id)) % 6})`;
 const memberName = id => S.members.find(m => m.user_id === id)?.name || (id ? "Former member" : "Dashboard");
@@ -249,8 +255,9 @@ function supaStore(cfg) {
     async signIn(email, password) { return ok(await sb.auth.signInWithPassword({ email, password })).user; },
     async signOut() { await sb.auth.signOut({ scope: "local" }); },
     async load() {
-      const [members, functions, guests, cards, settings] = await Promise.all([all("members", "name"), all("functions", "sort"), all("guests", "name"), all("cards", "title"), all("settings", "id")]);
-      return { members, functions, guests, cards, settings: settings[0] || { title: "", message: "" } };
+      let needUpdate = false; const extra = t => all(t, "created_at").catch(e => { if (!/PGRST205|42P01/.test(e.code)) throw e; needUpdate = true; return []; });
+      const [members, functions, guests, cards, settings, vendors, expenses] = await Promise.all([all("members", "name"), all("functions", "sort"), all("guests", "name"), all("cards", "title"), all("settings", "id"), extra("vendors"), extra("expenses")]);
+      return { members, functions, guests, cards, settings: settings[0] || { title: "" }, vendors, expenses, needUpdate };
     },
     async insert(t, row) { return ok(await sb.from(t).insert(row).select().single()); },
     async update(t, id, patch, seen) {
@@ -270,7 +277,7 @@ function supaStore(cfg) {
     },
     listen(cb) {
       const ch = sb.channel("guest-app");
-      for (const t of ["guests", "functions", "cards", "settings"]) ch.on("postgres_changes", { event: "*", schema: "public", table: t }, cb);
+      for (const t of ["guests", "functions", "cards", "settings", "vendors", "expenses"]) ch.on("postgres_changes", { event: "*", schema: "public", table: t }, cb);
       ch.subscribe();
     }
   };
@@ -282,17 +289,19 @@ function demoStore() {
   D.members = [["u1", "Person 1"], ["u2", "Person 2"], ["u3", "Person 3"]].map(([user_id, name]) => ({ user_id, name }));
   D.functions = [["Pre-Wedding Event", "2027-02-10", "7:00 PM"], ["Wedding Ceremony", "2027-02-12", "10:30 AM"], ["Reception", "2027-02-14", "7:30 PM"]].map((x, i) => ({ id: "f" + i, name: x[0], event_date: x[1], event_time: x[2], venue: "Demo Hall", sort: i }));
   D.settings = { id: 1, title: "Our Wedding", message: "Dear {name},\n\nWe are delighted to invite you to our wedding celebrations.\n\n{functions}\n\nInvitation:\n{links}\n\nWe look forward to celebrating with you." };
+  D.settings.host_gu = "જોશી પરિવાર"; D.settings.host_en = "Joshi Family"; D.settings.lang = "gu"; D.settings.budget = 1500000; D.vendors = []; D.expenses = [];
   D.log = []; D.cards = []; D.guests = [];
   const put = (action, t, r, changes = {}) => D.log.unshift({ id: ++n, at: now(), user_id: user, user_name: memberN(user), action, entity: t, entity_id: String(r.id), label: r.name || r.title || "", changes });
   const chk = r => { const x = r.mobile && D.guests.find(y => y.id !== r.id && !y.deleted_at && y.mobile === r.mobile); if (x) throw new Error("DUPLICATE_MOBILE: " + x.name); };
   const memberN = id => D.members.find(m => m.user_id === id).name;
   const api = {
     async session() { return { id: user }; }, async signOut() { }, setUser(u) { user = u; },
-    async load() { return structuredClone({ members: D.members, functions: D.functions, guests: D.guests.toSorted((a, b) => a.name.localeCompare(b.name)), cards: D.cards, settings: D.settings }); },
+    async load() { return structuredClone({ members: D.members, functions: D.functions, guests: D.guests.toSorted((a, b) => a.name.localeCompare(b.name)), cards: D.cards, settings: D.settings, vendors: D.vendors, expenses: D.expenses }); },
     async insert(t, row) {
       const r = { id: uid(), ...structuredClone(row) };
       if (t === "guests") chk(r);
       if (t === "guests") Object.assign(r, { created_by: user, created_at: now(), updated_by: user, updated_at: now() + ++n, sent_at: r.sent_at ?? null, sent_by: r.sent_at ? user : null, sent_functions: r.sent_at ? Object.keys(r.invites) : null, deleted_at: null, rsvp: r.rsvp ?? false, hotel: r.hotel ?? "", serial_no: r.serial_no ?? Math.max(0, ...D.guests.map(x => x.serial_no)) + 1 });
+      if (t === "vendors" || t === "expenses") Object.assign(r, { created_by: user, created_at: now(), updated_by: user, updated_at: now() + ++n, deleted_at: null });
       D[t].push(r); put("insert", t, r); return structuredClone(r);
     },
     async update(t, id, patch, seen) {
@@ -302,6 +311,7 @@ function demoStore() {
       if (t === "guests" && ("mobile" in ch || "deleted_at" in ch && !patch.deleted_at)) chk({ ...r, ...patch });
       Object.assign(r, structuredClone(patch));
       if (t === "guests") { r.updated_by = user; r.updated_at = now() + ++n; if ("sent_at" in ch) { r.sent_by = r.sent_at ? user : null; r.sent_functions = r.sent_at ? Object.keys(r.invites) : null; } }
+      if (t === "vendors" || t === "expenses") { r.updated_by = user; r.updated_at = now() + ++n; }
       if (Object.keys(ch).length) put("deleted_at" in ch ? (r.deleted_at ? "delete" : "restore") : "update", t, r, structuredClone(ch));
       return structuredClone(r);
     },
@@ -325,6 +335,8 @@ function demoStore() {
       const b = await new Promise(r => c.toBlob(r, "image/png")); const path = await api.upload(b);
       D.cards.push({ id: uid(), title, path, file_name: title + ".png", mime: "image/png", function_ids: ids });
     }
+    for (const [name, service, f, ev, dd, pay] of [["Demo Caterers", "Catering", 450000, "2027-02-12", "2027-02-05", 150000], ["Demo Studio", "Photography and Video", 120000, "2027-02-12", "2026-12-15", 40000]]) { const v = await api.insert("vendors", { name, service, mobile: "", final_amount: f, booked_on: "2026-12-01", event_date: ev, due_date: dd, function_ids: ["f1"], note: "" }); await api.insert("expenses", { vendor_id: v.id, title: "Advance", category: service, amount: pay, paid_on: "2026-12-01", mode: "UPI", paid_by: "Person 1", note: "" }); }
+    await api.insert("expenses", { vendor_id: null, title: "Demo shopping", category: "Clothing", amount: 35000, paid_on: "2026-12-10", mode: "Cash", paid_by: "Person 2", note: "" });
     user = "u1";
   };
   return api;
@@ -339,7 +351,7 @@ function fail(e) {
   if (e?.conflict) { toast("Someone else has just updated this entry. The latest details are now loaded. Please try again."); return refresh(); }
   const dm = dupMsg(e); if (dm) return toast(dm);
   if (/JWT|session/i.test(e?.message || "")) { toast("Your session has expired. Please sign in again."); return; }
-  if (/serial_no|relation|family|rsvp|hotel|sent_functions/.test(e?.message || "") && /column|schema/.test(e.message)) { toast("Database update required. Run supabase-update-3.sql in Supabase first."); return; }
+  if (/serial_no|relation|family|rsvp|hotel|sent_functions|name_gu|venue_gu|title|lang|templates|host_|budget|vendors|expenses/.test(e?.message || "") && /column|schema/.test(e.message)) { toast("Database update required. Run supabase-update-4.sql in Supabase first."); return; }
   toast(navigator.onLine === false ? "You are offline. Changes were not saved." : "Something went wrong: " + (e?.message || "unknown error"));
 }
 function ask(msg, okText, danger) {
@@ -354,6 +366,7 @@ async function refresh() { Object.assign(S, await db.load()); render(); }
 async function softRefresh() {
   Object.assign(S, await db.load());
   if (V.tab === "guests" && $("#list")) { $(".tickets").outerHTML = tickets(); drawList(); }
+  else if (V.tab === "money" && document.activeElement?.name === "budget") return;
   else if (V.tab === "setup" && $$("#setForm input, #setForm textarea").some(x => x.value !== x.defaultValue || x === document.activeElement)) return;
   else if (V.tab !== "log" || V.logLimit === 100) render();
 }
@@ -392,7 +405,7 @@ function render() {
   $("#who").innerHTML = DEMO ? `<label><select id="demoUser" aria-label="Demo user">${S.members.map(m => `<option value="${m.user_id}" ${m.user_id === S.me.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>`
     : `<span>${esc(memberName(S.me.id))}</span><button data-act="logout">Sign out</button>`;
   $$("#nav button").forEach(b => b.dataset.v === V.tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
-  ({ guests: vGuests, summary: vSummary, setup: vSetup, log: vLog })[V.tab]();
+  ({ guests: vGuests, summary: vSummary, money: vMoney, setup: vSetup, log: vLog })[V.tab]();
 }
 function tickets() {
   return `<div class="tickets">${S.functions.map(f => { const s = stats(f); return `<button class="ticket" style="${fnColor(f.id)}" data-act="fn" data-id="${f.id}" aria-pressed="${V.fn === f.id}"><span class="n">${esc(f.name)}</span><b>${s.total}</b><small>${s.total === 1 ? "person" : "people"}, ${s.guests} ${s.guests === 1 ? "entry" : "entries"}</small><small>${esc(fmtDate(f.event_date)) || "Date not set"}</small></button>`; }).join("")}</div>`;
@@ -448,12 +461,9 @@ function vSetup() {
   <section class="panel"><h2>Invitation cards</h2><p class="meta" style="margin-top:0">PDF, JPG, PNG or WebP, up to 15 MB. One card can cover more than one function. A card is sent only to guests who are invited to every function on it.</p>${S.cards.map(c => `<div class="item"><div><h3>${esc(c.title)}</h3><div class="meta">${esc(S.functions.filter(f => c.function_ids.includes(f.id)).map(f => f.name).join(", ") || "No function selected")} · <a href="${esc(db.url(c.path))}" target="_blank" rel="noopener">View file</a></div></div><button class="btn" data-act="editCard" data-id="${c.id}">Edit</button></div>`).join("")}
     <button class="btn" data-act="editCard">+ Upload card</button></section>
   ${coverage()}
-  <form class="panel" id="setForm"><h2>WhatsApp message</h2><div style="display:grid;gap:12px">
-    <label class="f">Title shown in the app<input name="title" value="${esc(appTitle())}"></label>
-    <label class="f">Message<textarea name="message" rows="10">${esc(S.settings.message)}</textarea></label>
-    <div class="meta">{name} = guest name, {functions} = functions the guest is invited to, {links} = invitation card links</div><button class="btn pri">Save message</button></div></form>`;
+  ${msgPanel()}`;
 }
-const FIELD = { name: "Name", mobile: "Mobile", place: "Place", side: "Side", category: "Category", relation: "Relation", family: "Total", serial_no: "Sr. no.", rsvp: "RSVP confirmed", hotel: "Hotel required", note: "Remarks", event_date: "Date", event_time: "Time", venue: "Venue", title: "Title", message: "Message", function_ids: "Functions", path: "File", sort: "Order" };
+const FIELD = { name: "Name", mobile: "Mobile", place: "Place", side: "Side", category: "Category", relation: "Relation", family: "Total", serial_no: "Sr. no.", rsvp: "RSVP confirmed", hotel: "Hotel required", note: "Remarks", event_date: "Date", event_time: "Time", venue: "Venue", title: "Title", message: "Message", name_gu: "Name in Gujarati", venue_gu: "Venue in Gujarati", lang: "Message language", host_gu: "Host family (Gujarati)", host_en: "Host family (English)", budget: "Budget", service: "Service", final_amount: "Final amount", booked_on: "Booked on", due_date: "Balance due on", amount: "Amount", paid_on: "Paid on", mode: "Payment method", paid_by: "Paid by", function_ids: "Functions", path: "File", sort: "Order" };
 const fnName = id => S.functions.find(f => f.id === id)?.name || "Deleted function";
 function describe(l) {
   const out = [];
@@ -464,13 +474,14 @@ function describe(l) {
       const x = a?.[id], y = b?.[id]; if (JSON.stringify(x) === JSON.stringify(y)) continue;
       const t = v => v ? `${v.n} ${v.n === 1 ? "person" : "people"}, ${v.r === "yes" ? "actual " + (v.a ?? v.n) : RS[v.r] || ""}` : "not invited"; out.push(`${fnName(id)}: ${t(x)} → ${t(y)}`);
     } else if (k === "function_ids") out.push("Functions: " + (b || []).map(fnName).join(", "));
+    else if (k === "vendor_id") continue; else if (k === "templates") out.push("WhatsApp messages updated");
     else if (k === "message" || k === "path") out.push(FIELD[k] + " updated");
     else if (k === "rsvp") out.push(b ? "RSVP confirmed" : "RSVP marked as not confirmed");
     else out.push(`${FIELD[k] || k}: ${a === "" || a == null ? "blank" : a} → ${b === "" || b == null ? "blank" : b}`);
   }
   return out;
 }
-const ACT = { insert: "added", update: "updated", delete: "deleted", restore: "restored" }, ENT = { guests: "", functions: "function ", cards: "card ", settings: "settings " };
+const ACT = { insert: "added", update: "updated", delete: "deleted", restore: "restored" }, ENT = { guests: "", functions: "function ", cards: "card ", settings: "settings ", vendors: "vendor ", expenses: "expense " };
 const logRow = (l, link) => `<li class="log ${l.action === "delete" ? "del" : ""}"><b>${esc(l.user_name)}</b> ${ACT[l.action] || esc(l.action)} ${ENT[l.entity] ?? ""}<b>${esc(l.label)}</b><div class="ch">${describe(l).map(esc).join("<br>")}</div><div class="row meta">${esc(fmtAt(l.at))}${link && l.entity === "guests" ? `<button class="btn txt" data-act="open" data-id="${esc(l.entity_id)}">View guest</button>` : ""}</div></li>`;
 async function vLog() {
   $("#main").innerHTML = `<section class="panel"><div class="row"><h2 class="grow" style="margin:0">Activity history</h2><select id="lby" style="width:auto" aria-label="Person">${opts(S.members.map(m => [m.user_id, m.name]), V.logBy, "Everyone")}</select></div></section><ul class="list" id="loglist"><li class="empty">Loading…</li></ul>`;
@@ -495,7 +506,7 @@ function guestForm(id, saved) {
     <div class="two"><label class="f">Invitation sent<select name="sent"><option value="">No</option><option value="1" ${base.sent_at ? "selected" : ""}>Yes</option></select></label><label class="f">RSVP confirmed<select name="rsvp"><option value="">No</option><option value="1" ${base.rsvp ? "selected" : ""}>Yes</option></select></label></div>
     <label class="f">Hotel required<select name="hotel">${opts(HOTEL, base.hotel, "Not decided")}</select></label>
     <label class="f">Other remarks<input name="note" value="${esc(base.note)}" autocomplete="off"></label>
-    <details><summary>More details (optional)</summary><div style="display:grid;gap:14px;margin-top:10px"><div class="two"><label class="f">Sr. no.<input name="serial_no" type="number" inputmode="numeric" min="1" max="999999" value="${base.serial_no ?? ""}" placeholder="Automatic"></label><label class="f">Side<select name="side">${opts(SIDES, base.side, "Select")}</select></label></div>
+    <details><summary>More details (optional)</summary><div style="display:grid;gap:14px;margin-top:10px"><div class="two"><label class="f">Name in Gujarati<input name="name_gu" lang="gu" value="${esc(base.name_gu)}" autocomplete="off"></label><label class="f">Title in messages<select name="title">${opts(TITLE_OPT, base.title, "Automatic")}</select></label></div><div class="two"><label class="f">Sr. no.<input name="serial_no" type="number" inputmode="numeric" min="1" max="999999" value="${base.serial_no ?? ""}" placeholder="Automatic"></label><label class="f">Side<select name="side">${opts(SIDES, base.side, "Select")}</select></label></div>
     <div class="two"><label class="f">Place<input name="place" list="places" value="${esc(base.place)}" autocomplete="off"></label><label class="f">Relation<input name="relation" list="rels" value="${esc(base.relation)}" autocomplete="off"></label></div></div></details>
     <datalist id="places">${places.map(p => `<option value="${esc(p)}">`).join("")}</datalist><datalist id="rels">${rels.map(p => `<option value="${esc(p)}">`).join("")}</datalist>
     <div id="gerr" role="alert"></div></div>
@@ -509,7 +520,7 @@ function guestForm(id, saved) {
   form.onsubmit = async e => {
     e.preventDefault(); const fd = new FormData(form), get = k => String(fd.get(k) || "").trim(), mode = e.submitter?.value, box = $("#gerr", form);
     const show = m => { box.innerHTML = `<div class="err">${esc(m)}</div>`; box.scrollIntoView({ block: "nearest" }); };
-    const row = { name: get("name"), mobile: phone(get("mobile")), place: get("place"), side: get("side"), category: get("category"), note: get("note"), rsvp: !!get("rsvp"), hotel: get("hotel"), sent_at: get("sent") ? g?.sent_at || new Date().toISOString() : null, relation: get("relation"), family: Math.min(999, Math.max(0, parseInt(get("family")) || 0)), invites: {} };
+    const row = { name: get("name"), mobile: phone(get("mobile")), place: get("place"), side: get("side"), category: get("category"), note: get("note"), name_gu: get("name_gu"), title: get("title"), rsvp: !!get("rsvp"), hotel: get("hotel"), sent_at: get("sent") ? g?.sent_at || new Date().toISOString() : null, relation: get("relation"), family: Math.min(999, Math.max(0, parseInt(get("family")) || 0)), invites: {} };
     if (parseInt(get("serial_no")) > 0) row.serial_no = Math.min(999999, parseInt(get("serial_no")));
     row.category = cats().find(c => c.toLowerCase() === row.category.toLowerCase()) || row.category;
     if (!row.name) return show("Enter the guest name.");
@@ -542,39 +553,26 @@ function getFile(c) {
     .then(b => new File([b], c.title.replace(/[^\p{L}\p{M}\p{N} _-]/gu, "") + "." + (TYPES[c.mime] || "pdf"), { type: c.mime })).catch(e => { blobs.delete(c.path); throw e; }));
   return blobs.get(c.path);
 }
-function messageFor(g, cards) {
-  const v = { name: g.name, functions: fnsOf(g).map(f => "• " + [f.name, fmtDate(f.event_date), f.event_time, f.venue].filter(Boolean).join(", ")).join("\n"), links: cards.map(c => `${c.title}: ${db.url(c.path)}`).join("\n") };
-  // Leave out a paragraph whose details are not available yet
-  return S.settings.message.split(/\n\s*\n/).filter(p => !(p.includes("{links}") && !v.links || p.includes("{functions}") && !v.functions)).join("\n\n").replace(/\{(name|functions|links)\}/g, (_, k) => v[k]).trim();
-}
 async function guestView(id, keep) {
   const top = keep ? $("#dlg").scrollTop : 0;
   const g = S.guests.find(x => x.id === id); if (!g) return toast("Guest not found.");
-  const cs = cardsOf(g), missing = noCard(g);
+  const missing = noCard(g);
   const d = openDlg(`${head(g.name)}<div class="db" data-guest="${g.id}">
     ${g.deleted_at ? `<div class="err">This guest has been deleted.</div><button class="btn pri" data-act="restore" data-id="${g.id}">Restore guest</button>` : ""}
     <div>${g.mobile ? `<div class="row"><a class="btn" href="tel:+${g.mobile}">Call ${esc(showPhone(g.mobile))}</a><a class="btn" href="https://wa.me/${g.mobile}" target="_blank" rel="noopener">WhatsApp chat</a></div>` : "No mobile number"}<div class="meta">${esc([g.serial_no ? "Sr. no. " + g.serial_no : "", g.category, g.family ? "Total " + g.family : "", g.relation, g.place, g.side].filter(Boolean).join(" · "))}</div>
     <div class="meta">${esc(g.note ? "Remarks: " + g.note : "")}</div></div>
     ${g.deleted_at ? "" : `<div><h3>Actual number coming</h3><div class="meta">Update after speaking with the guest. Leave blank while awaiting a reply.</div>${fnsOf(g).map(f => `<div class="come" style="${fnColor(f.id)}"><label class="t" for="a${f.id}">${esc(f.name)}<br><span class="meta">Invited ${g.invites[f.id].n}</span></label><span class="c"><button class="btn" data-act="all" data-f="${f.id}" aria-label="${esc(f.name)}: all coming">All</button><button class="btn" data-act="none" data-f="${f.id}" aria-label="${esc(f.name)}: none coming">None</button><input id="a${f.id}" data-come="${f.id}" type="number" inputmode="numeric" min="0" max="999" placeholder="?" value="${coming(g.invites[f.id]) ?? ""}"></span></div>`).join("") || `<div class="note">No function selected. Select “Edit” to choose functions.</div>`}</div>
     <div class="two"><label class="f">RSVP confirmed<select data-rsvp><option value="">No</option><option value="1" ${g.rsvp ? "selected" : ""}>Yes</option></select></label><label class="f">Hotel required<select data-hotel>${opts(HOTEL, g.hotel, "Not decided")}</select></label></div>
-    <div class="share"><h3>Send invitation on WhatsApp</h3>
-      <div class="meta">For: <b>${esc(fnsOf(g).map(f => f.name).join(", ") || "no function selected")}</b></div>
-      ${cs.map(c => `<label class="ck"><input type="checkbox" data-card="${c.id}" checked><span class="grow">${esc(c.title)}</span><a href="${esc(db.url(c.path))}" target="_blank" rel="noopener">View</a></label>`).join("")}
-      ${missing.length ? `<div class="err">No suitable card for ${esc(missing.map(f => f.name).join(", "))}. Upload a card that covers only the functions this guest is invited to.</div>` : ""}
+    <div class="share"><h3>Message on WhatsApp</h3>
       ${stale(g) ? `<div class="note">The invited functions changed after the invitation was sent. Please send it again.</div>` : ""}
-      <button class="btn wa" data-act="wa" data-id="${g.id}" ${g.mobile && fnsOf(g).length ? "" : "disabled"}>${cs.length ? "Open chat with card link" : "Open chat with invitation message"}</button>
-      <button class="btn" id="fileBtn" data-act="file" data-id="${g.id}" ${cs.length ? "disabled" : "hidden"}>Preparing file…</button>
-      ${cs.length ? `<div class="meta">“Open chat” goes directly to this guest. If you send the file instead, you will need to select the guest in WhatsApp.</div>` : ""}
+      ${missing.length ? `<div class="err">No suitable card for ${esc(missing.map(f => f.name).join(", "))}.</div>` : ""}
+      <button class="btn wa" data-act="wa" data-id="${g.id}" ${g.mobile ? "" : "disabled"}>Choose language and message</button>
       <label class="ck"><input type="checkbox" data-sent ${isSent(g) ? "checked" : ""}><span>Invitation sent${g.sent_at ? ` (${esc(memberName(g.sent_by))}, ${esc(fmtAt(g.sent_at))})` : ""}</span></label></div>`}
     <div class="meta">Added by <b>${esc(memberName(g.created_by))}</b>, ${esc(fmtAt(g.created_at))}. Last updated by <b>${esc(memberName(g.updated_by))}</b></div>
     <details><summary>Guest history</summary><ul class="list" id="ghist" style="margin-top:8px"></ul></details></div>
     ${g.deleted_at ? "" : `<div class="df"><button class="btn" data-act="del" data-id="${g.id}">Delete</button><button class="btn pri" data-act="edit" data-id="${g.id}">Edit</button></div>`}`);
   d.scrollTop = top;
   $("details", d).addEventListener("toggle", async e => { if (e.target.open) try { $("#ghist").innerHTML = (await db.log({ entity: id, limit: 100 })).map(l => logRow(l)).join(""); } catch (x) { fail(x); } });
-  if (cs.length && !g.deleted_at) Promise.all(cs.map(getFile)).then(() => 1, () => 0).then(ok => {
-    const b = $("#fileBtn"); if (!b || b.dataset.id !== id) return;
-    b.disabled = !ok; b.textContent = !ok ? "File could not be loaded" : canShareFiles() ? "Send file (PDF / image)" : "Download file";
-  });
 }
 const canShareFiles = () => { try { return !!navigator.canShare?.({ files: [new File(["x"], "x.png", { type: "image/png" })] }); } catch { return false; } };
 const chosen = g => { const on = new Set($$("[data-card]:checked").map(x => x.dataset.card)); return cardsOf(g).filter(c => on.has(c.id)); };
@@ -591,8 +589,209 @@ async function setComing(id, f, val) {
   finally { if ($(`#dlg[open] [data-guest="${id}"]`)) guestView(id, true); }
 }
 async function askSent(g) {
-  if (isSent(g) || !fnsOf(g).length) return;
-  if (await ask(`Was the invitation sent to ${g.name}?`, "Yes, sent")) { await saveGuest(g.id, { sent_at: new Date().toISOString() }); if ($("#dlg").open) guestView(g.id, true); }
+  g = S.guests.find(x => x.id === g.id); if (isSent(g) || !fnsOf(g).length) return;
+  if (await ask(`Was the invitation sent to ${g.name}?`, "Yes, sent")) { await saveGuest(g.id, { sent_at: new Date().toISOString() }); if ($("#dlg").open) guestView(g.id); }
+}
+
+/* ------------------------------ Messages: Gujarati and English ------------------------------ */
+const GU_MONTH = ["જાન્યુઆરી", "ફેબ્રુઆરી", "માર્ચ", "એપ્રિલ", "મે", "જૂન", "જુલાઈ", "ઑગસ્ટ", "સપ્ટેમ્બર", "ઑક્ટોબર", "નવેમ્બર", "ડિસેમ્બર"];
+const GU_DAY = ["રવિવાર", "સોમવાર", "મંગળવાર", "બુધવાર", "ગુરુવાર", "શુક્રવાર", "શનિવાર"];
+const guNum = v => String(v).replace(/\d/g, d => "૦૧૨૩૪૫૬૭૮૯"[d]);
+const GU_FN = { "grah shanti": "ગ્રહ શાંતિ", "marriage": "શુભ લગ્ન", "wedding": "શુભ લગ્ન", "wedding ceremony": "શુભ લગ્ન", "reception": "સ્વાગત સમારંભ", "haldi": "પીઠી", "mehndi": "મહેંદી", "garba": "ગરબા", "sangeet": "સંગીત સંધ્યા", "mandap": "મંડપ મુહૂર્ત", "engagement": "સગાઈ" };
+const fnGu = f => f.name_gu || GU_FN[f.name.trim().toLowerCase()] || f.name;
+function timeGu(t) {
+  const m = t.trim().match(/^(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)$/i); if (!m) return guNum(t);
+  const h = +m[1] % 12 + (/pm/i.test(m[3]) ? 12 : 0), part = h >= 4 && h < 12 ? "સવારે" : h >= 12 && h < 16 ? "બપોરે" : h >= 16 && h < 20 ? "સાંજે" : "રાત્રે";
+  return `${part} ${guNum(m[1] + ":" + (m[2] || "00"))} કલાકે`;
+}
+function fnText(f, lang) {
+  let date = "";
+  if (f.event_date) { const [y, m, d] = f.event_date.split("-").map(Number), t = new Date(y, m - 1, d); date = lang === "gu" ? `તા. ${guNum(d)} ${GU_MONTH[m - 1]} ${guNum(y)}, ${GU_DAY[t.getDay()]}` : t.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); }
+  const v = lang === "gu" ? f.venue_gu || f.venue : f.venue;
+  return [`*${lang === "gu" ? fnGu(f) : f.name}*`, date, f.event_time && (lang === "gu" ? "સમય: " + timeGu(f.event_time) : "Time: " + f.event_time), v && (lang === "gu" ? "સ્થળ: " : "Venue: ") + v].filter(Boolean).join("\n");
+}
+const TPL = [
+  { id: "invite", name: "Invitation (traditional)", inv: true,
+    gu: "॥ શ્રી ગણેશાય નમઃ ॥\n\n{guest},\nસાદર નમસ્કાર.\n\nશ્રી ગણેશજીની અસીમ કૃપા અને વડીલોના શુભ આશીર્વાદથી ચિ. નચિકેત તથા ચિ. દર્શિનીના શુભ લગ્ન નિરધાર્યાં છે.\n\nઆ મંગલ અવસર નિમિત્તે નીચે જણાવેલ પ્રસંગે પધારી, નવદંપતીને શુભાશિષ પાઠવવા આપને અમારું ભાવભર્યું આમંત્રણ છે.\n\n{functions}\n\nઆમંત્રણ પત્રિકા:\n{links}\n\nઆપની ઉપસ્થિતિ અમારા આનંદમાં અભિવૃદ્ધિ કરશે.\n\nદર્શનાભિલાષી,\n{host}",
+    en: "{guest},\n\nWith the blessings of Lord Ganesha and our elders, we are delighted to share that Nachiket and Darshini are getting married.\n\nWe request the honour of your presence, and your blessings for the couple, at the following:\n\n{functions}\n\nInvitation card:\n{links}\n\nYour presence will add greatly to our joy.\n\nWith warm regards,\n{host}" },
+  { id: "short", name: "Invitation (short)", inv: true,
+    gu: "{guest},\nસાદર નમસ્કાર.\n\nચિ. નચિકેત તથા ચિ. દર્શિનીના શુભ લગ્ન નિમિત્તે નીચે જણાવેલ પ્રસંગે પધારવા આપને હાર્દિક આમંત્રણ છે.\n\n{functions}\n\nઆમંત્રણ પત્રિકા:\n{links}\n\nઆપ અવશ્ય પધારશો.\n\n{host}",
+    en: "{guest},\n\nYou are cordially invited to celebrate the wedding of Nachiket and Darshini with us.\n\n{functions}\n\nInvitation card:\n{links}\n\nWe look forward to welcoming you.\n\n{host}" },
+  { id: "save", name: "Save the date",
+    gu: "{guest},\nસાદર નમસ્કાર.\n\nઆપને જણાવતાં અમને અત્યંત હર્ષ થાય છે કે ચિ. નચિકેત તથા ચિ. દર્શિનીના શુભ લગ્ન નિરધાર્યાં છે. આપને વિનંતી છે કે નીચેની તારીખ અમારા માટે અનામત રાખશો.\n\n{functions}\n\nઆમંત્રણ પત્રિકા ટૂંક સમયમાં પાઠવીશું.\n\n{host}",
+    en: "{guest},\n\nWe are delighted to share that Nachiket and Darshini are getting married. Kindly reserve the following for us:\n\n{functions}\n\nThe invitation card will follow soon.\n\n{host}" },
+  { id: "rsvp", name: "RSVP request",
+    gu: "{guest},\nસાદર નમસ્કાર.\n\nચિ. નચિકેત તથા ચિ. દર્શિનીના શુભ પ્રસંગે આપના આગમનની અમે આતુરતાથી રાહ જોઈ રહ્યા છીએ.\n\n{functions}\n\nવ્યવસ્થામાં સરળતા રહે તે માટે, આપના તરફથી કેટલા સભ્યો પધારશે તે જણાવવા નમ્ર વિનંતી છે.\n\nઆભાર સહ,\n{host}",
+    en: "{guest},\n\nWe are looking forward to welcoming you to the wedding celebrations of Nachiket and Darshini.\n\n{functions}\n\nTo help us make suitable arrangements, may we request you to let us know how many of you will be attending?\n\nThank you,\n{host}" },
+  { id: "remind", name: "Reminder",
+    gu: "{guest},\nસાદર નમસ્કાર.\n\nચિ. નચિકેત તથા ચિ. દર્શિનીના શુભ પ્રસંગનું સ્નેહભર્યું સ્મરણ કરાવીએ છીએ.\n\n{functions}\n\nઆપ સમયસર પધારી પ્રસંગની શોભા વધારશો એવી નમ્ર વિનંતી.\n\n{host}",
+    en: "{guest},\n\nThis is a warm reminder of the wedding celebrations of Nachiket and Darshini.\n\n{functions}\n\nWe look forward to the honour of your presence.\n\n{host}" },
+  { id: "hotel", name: "Hotel and travel details",
+    gu: "{guest},\nસાદર નમસ્કાર.\n\nચિ. નચિકેત તથા ચિ. દર્શિનીના શુભ પ્રસંગે આપના રોકાણની વ્યવસ્થા અમે કરી રહ્યા છીએ.\n\nઆ માટે નીચેની વિગતો જણાવવા નમ્ર વિનંતી છે:\n• આગમનની તારીખ અને સમય\n• પરત જવાની તારીખ અને સમય\n• રોકાણ કરનાર સભ્યોની સંખ્યા\n\nઆભાર સહ,\n{host}",
+    en: "{guest},\n\nWe are arranging your stay for the wedding celebrations of Nachiket and Darshini. May we request the following details?\n\n• Date and time of arrival\n• Date and time of departure\n• Number of people staying\n\nThank you,\n{host}" },
+  { id: "thanks", name: "Thank you",
+    gu: "{guest},\nસાદર નમસ્કાર.\n\nચિ. નચિકેત તથા ચિ. દર્શિનીના શુભ પ્રસંગે પધારી આપે અમારા આનંદમાં અભિવૃદ્ધિ કરી અને નવદંપતીને શુભ આશીર્વાદ પાઠવ્યા, તે બદલ અમે આપના હૃદયપૂર્વક આભારી છીએ.\n\nઆપનો સ્નેહ સદાય આવો જ રહે એ જ અભ્યર્થના.\n\n{host}",
+    en: "{guest},\n\nThank you for joining the wedding celebrations of Nachiket and Darshini. Your presence and blessings made the occasion truly special for our family.\n\nWith heartfelt gratitude,\n{host}" }
+];
+const templates = () => { const o = S.settings.templates || {}; return [...TPL.map(t => ({ ...t, ...(o[t.id] || {}) })), ...Object.entries(o).filter(([k, t]) => t.custom && !t.removed).map(([id, t]) => ({ id, ...t }))]; };
+/* Titles: a neutral, respectful form is used unless a title has been chosen */
+const TITLE = { mr: ["શ્રી", "Mr."], mrs: ["શ્રીમતી", "Mrs."], couple: ["શ્રી તથા શ્રીમતી", "Mr. & Mrs."], ms: ["કુ.", "Ms."], dr: ["ડૉ.", "Dr."] };
+const TITLE_OPT = [["mr", "Mr. / શ્રી"], ["mrs", "Mrs. / શ્રીમતી"], ["couple", "Mr. & Mrs. / શ્રી તથા શ્રીમતી"], ["ms", "Ms. / કુ."], ["dr", "Dr. / ડૉ."], ["none", "No title"]];
+const W = {}; ("ramesh રમેશ suresh સુરેશ mahesh મહેશ naresh નરેશ dinesh દિનેશ jignesh જીગ્નેશ nilesh નિલેશ mukesh મુકેશ rakesh રાકેશ kamlesh કમલેશ hitesh હિતેશ ritesh રિતેશ paresh પરેશ bhavesh ભાવેશ alpesh અલ્પેશ kalpesh કલ્પેશ shailesh શૈલેશ yogesh યોગેશ jayesh જયેશ haresh હરેશ rajesh રાજેશ brijesh બ્રિજેશ umesh ઉમેશ ganesh ગણેશ pragnesh પ્રજ્ઞેશ mitesh મિતેશ nimesh નિમેશ chirag ચિરાગ vipul વિપુલ nachiket નચિકેત darshini દર્શિની vaidehi વૈદેહી atul અતુલ rahul રાહુલ parth પાર્થ harsh હર્ષ jay જય vijay વિજય sanjay સંજય ajay અજય dhananjay ધનંજય ashok અશોક vinod વિનોદ pramod પ્રમોદ manoj મનોજ anil અનિલ sunil સુનિલ kapil કપિલ nikhil નિખિલ amit અમિત sumit સુમિત rohit રોહિત mohit મોહિત lalit લલિત ankit અંકિત bharat ભરત kiran કિરણ nitin નીતિન bipin બિપીન jatin જતીન ketan કેતન chetan ચેતન hardik હાર્દિક kaushik કૌશિક dipak દીપક deepak દીપક vivek વિવેક pankaj પંકજ girish ગિરીશ manish મનીષ satish સતીષ ashish આશિષ harish હરીશ jagdish જગદીશ raj રાજ yash યશ dev દેવ om ઓમ krunal કૃણાલ kunal કુણાલ tushar તુષાર mayur મયૂર kishor કિશોર manohar મનોહર arvind અરવિંદ govind ગોવિંદ mukund મુકુંદ anand આનંદ milan મિલન rajan રાજન chandrakant ચંદ્રકાંત rajnikant રજનીકાંત shashikant શશિકાંત lakshman લક્ષ્મણ laxman લક્ષ્મણ ram રામ narendra નરેન્દ્ર jitendra જીતેન્દ્ર mahendra મહેન્દ્ર rajendra રાજેન્દ્ર surendra સુરેન્દ્ર hitendra હિતેન્દ્ર upendra ઉપેન્દ્ર bhupendra ભૂપેન્દ્ર dharmendra ધર્મેન્દ્ર virendra વીરેન્દ્ર hemant હેમંત vasant વસંત jayant જયંત prakash પ્રકાશ vikas વિકાસ kailash કૈલાશ pravin પ્રવીણ navin નવીન hansa હંસા bhavna ભાવના jyoti જ્યોતિ jyotsna જ્યોત્સના kokila કોકિલા mina મીના meena મીના rekha રેખા varsha વર્ષા usha ઉષા asha આશા lata લતા gita ગીતા geeta ગીતા nita નીતા sita સીતા rita રીટા smita સ્મિતા sunita સુનિતા kavita કવિતા savita સવિતા sangita સંગીતા pushpa પુષ્પા nayna નયના kalpana કલ્પના ranjan રંજન daksha દક્ષા pratiksha પ્રતીક્ષા diksha દીક્ષા bharti ભારતી aarti આરતી arti આરતી priti પ્રીતિ tejal તેજલ hetal હેતલ sonal સોનલ komal કોમલ payal પાયલ kajal કાજલ sejal સેજલ hiral હિરલ dimpal ડિમ્પલ nisha નિશા pooja પૂજા puja પૂજા neha નેહા sneha સ્નેહા riya રિયા priya પ્રિયા divya દિવ્યા kinjal કિંજલ krupa કૃપા falguni ફાલ્ગુની urmila ઉર્મિલા sharda શારદા saroj સરોજ manjula મંજુલા madhu મધુ rupal રૂપલ alka અલકા ila ઈલા " +
+  "joshi જોશી patel પટેલ shah શાહ mehta મહેતા trivedi ત્રિવેદી dave દવે bhatt ભટ્ટ pandya પંડ્યા vyas વ્યાસ shukla શુક્લ upadhyay ઉપાધ્યાય acharya આચાર્ય pandit પંડિત rawal રાવલ raval રાવલ thakar ઠાકર thaker ઠાકર jani જાની oza ઓઝા ojha ઓઝા pathak પાઠક purohit પુરોહિત desai દેસાઈ parikh પરીખ modi મોદી gandhi ગાંધી doshi દોશી sheth શેઠ parmar પરમાર solanki સોલંકી chauhan ચૌહાણ rathod રાઠોડ jadeja જાડેજા zala ઝાલા gohil ગોહિલ vaghela વાઘેલા makwana મકવાણા prajapati પ્રજાપતિ panchal પંચાલ mistry મિસ્ત્રી suthar સુથાર soni સોની darji દરજી thakkar ઠક્કર lakhani લાખાણી kothari કોઠારી sanghvi સંઘવી vora વોરા bhavsar ભાવસાર nayak નાયક raj રાજ thakor ઠાકોર chaudhary ચૌધરી chaudhari ચૌધરી patil પાટીલ sharma શર્મા verma વર્મા gupta ગુપ્તા singh સિંહ kansara કંસારા gajjar ગજ્જર limbachiya લીંબાચિયા barot બારોટ gadhvi ગઢવી " +
+  "bhai ભાઈ ben બેન kumar કુમાર lal લાલ family પરિવાર parivar પરિવાર and તથા uncle કાકા mama મામા mami મામી kaka કાકા kaki કાકી masi માસી foi ફોઈ fua ફુઆ").split(" ").forEach((w, i, a) => { if (i % 2 === 0) W[w] = a[i + 1]; });
+/* Suggests Gujarati spelling only when every word is known */
+function guessGu(name) {
+  if (/[\u0a80-\u0aff]/.test(name)) return name;
+  const out = name.toLowerCase().replace(/&/g, " and ").replace(/[^a-z ]+/g, " ").trim().split(/\s+/).map(w => { if (W[w]) return W[w]; const m = w.match(/^(.+?)(bhai|ben|kumar|lal)$/); return m && W[m[1]] ? W[m[1]] + W[m[2]] : null; });
+  return out.length && out.every(Boolean) ? out.join(" ") : "";
+}
+const nice = n => n === n.toUpperCase() ? n.toLowerCase().replace(/(^|[\s.&(-])\p{L}/gu, c => c.toUpperCase()) : n;
+function salute(g, lang) {
+  const gu = lang === "gu", name = gu ? g.name_gu || guessGu(g.name) || nice(g.name) : nice(g.name), i = gu ? 0 : 1;
+  const isFamily = /\b(family|parivar)\b|પરિવાર/i.test(name), has = /^\s*(mr|mrs|ms|dr|shri|shree|smt|kum)\b|^\s*(શ્રી|ડૉ|કુ\.|અ\.સૌ)/i.test(name);
+  const auto = !has && !isFamily && /(bhai|kumar|lal)\b/i.test(g.name) ? "mr" : "", t = g.title === "none" || has ? "" : TITLE[g.title || auto]?.[i] || "";
+  const most = Math.max(0, ...fnsOf(g).map(f => g.invites[f.id].n)), fam = !isFamily && most > 1 && most >= (g.family || 0) && g.title !== "couple" || !isFamily && g.title === "couple" && most > 2 && most >= (g.family || 0);
+  return `${gu ? "આદરણીય" : "Respected"} ${t ? t + " " : ""}${name}${fam ? (gu ? " તથા પરિવાર" : " and family") : ""}`;
+}
+function messageFor(g, cards, tpl, lang) {
+  const v = { guest: salute(g, lang), name: lang === "gu" ? g.name_gu || g.name : g.name, functions: fnsOf(g).map(f => fnText(f, lang)).join("\n\n"), links: cards.map(c => `${c.title}: ${db.url(c.path)}`).join("\n"), host: (lang === "gu" ? S.settings.host_gu : S.settings.host_en) || "" };
+  const text = tpl[lang] || tpl[lang === "gu" ? "en" : "gu"] || "";
+  // Leave out a paragraph when its cards, or the functions, are not available
+  return text.split(/\n[ \t]*\n/).filter(p => !(p.includes("{links}") && !v.links || p.includes("{functions}") && !v.functions || p.includes("{host}") && !v.host)).join("\n\n").replace(/\{(guest|name|functions|links|host)\}/g, (_, k) => v[k]).replace(/[ \t]+$/gm, "").trim();
+}
+let SEND = null;
+function sendView(id, change) {
+  const g = S.guests.find(x => x.id === id); if (!g) return toast("Guest not found.");
+  const T = templates(); SEND = change && SEND?.id === id ? { ...SEND, ...change } : { id, tpl: "invite", lang: g.lang || S.settings.lang || "gu", off: [] };
+  const t = T.find(x => x.id === SEND.tpl) || T[0], lang = SEND.lang, uses = (t[lang] || "").includes("{links}"), cs = cardsOf(g), on = cs.filter(c => !SEND.off.includes(c.id)), miss = uses ? noCard(g) : [], sug = g.name_gu || guessGu(g.name), noDate = fnsOf(g).filter(f => !f.event_date);
+  const y = $("#dlg").open && change ? $("#dlg").scrollTop : 0;
+  const d = openDlg(`${head("Send on WhatsApp")}<div class="db" data-send="${g.id}">
+    <div><b>${esc(g.name)}</b> ${esc(showPhone(g.mobile))}<div class="meta">Invited to: <b>${esc(fnsOf(g).map(f => f.name).join(", ") || "no function selected")}</b></div></div>
+    <div class="seg" role="group" aria-label="Message language"><button data-act="lang" data-v="gu" aria-pressed="${lang === "gu"}">ગુજરાતી</button><button data-act="lang" data-v="en" aria-pressed="${lang === "en"}">English</button></div>
+    <label class="f">Message template<select id="stpl">${T.map(x => `<option value="${esc(x.id)}" ${x.id === t.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+    <div class="two">${lang === "gu" ? `<label class="f">Name in Gujarati<input id="sgu" value="${esc(sug)}" autocomplete="off" placeholder="ગુજરાતીમાં નામ"></label>` : ""}<label class="f">Title<select id="stitle">${opts(TITLE_OPT, g.title, "Automatic")}</select></label></div>
+    ${lang === "gu" && !g.name_gu ? `<div class="note">${sug ? "The Gujarati spelling is a suggestion. Please check it before sending." : "Enter the name in Gujarati so that the guest is addressed correctly."}</div>` : ""}
+    ${uses ? cs.map(c => `<label class="ck"><input type="checkbox" data-card="${c.id}" ${on.includes(c) ? "checked" : ""}><span class="grow">${esc(c.title)}</span><a href="${esc(db.url(c.path))}" target="_blank" rel="noopener">View</a></label>`).join("") : ""}
+    ${miss.length ? `<div class="err">No suitable card for ${esc(miss.map(f => f.name).join(", "))}. Upload a card that covers only the functions this guest is invited to.</div>` : ""}
+    ${noDate.length ? `<div class="note">Date not set: ${esc(noDate.map(f => f.name).join(", "))}. Add it in the Functions tab.</div>` : ""}
+    ${!S.settings[lang === "gu" ? "host_gu" : "host_en"] ? `<div class="note">The host family name is blank. Add it in Functions &gt; Message settings.</div>` : ""}
+    <label class="f">Message (you can edit it before sending)<textarea id="stext" rows="14" lang="${lang}">${esc(messageFor(g, on, t, lang))}</textarea></label></div>
+    <div class="df"><button class="btn" id="fileBtn" data-act="file" data-id="${g.id}" ${uses && cs.length ? "disabled" : "hidden"}>Preparing file…</button><button class="btn wa" data-act="waGo" data-id="${g.id}" ${g.mobile ? "" : "disabled"}>Open WhatsApp</button></div>`);
+  d.scrollTop = y;
+  d.onchange = async e => {
+    const x = e.target, save = async p => { try { await saveGuest(id, p); } catch (err) { fail(err); } sendView(id, {}); };
+    if (x.id === "stpl") sendView(id, { tpl: x.value }); else if (x.id === "sgu") await save({ name_gu: x.value.trim() }); else if (x.id === "stitle") await save({ title: x.value });
+    else if (x.dataset.card) sendView(id, { off: x.checked ? SEND.off.filter(k => k !== x.dataset.card) : [...SEND.off, x.dataset.card] });
+  };
+  if (uses && cs.length) Promise.all(cs.map(getFile)).then(() => 1, () => 0).then(ok => { const b = $("#fileBtn"); if (!b || b.dataset.id !== id) return; b.disabled = !ok; b.textContent = !ok ? "File not loaded" : canShareFiles() ? "Send file" : "Download file"; });
+}
+async function markInvited(g) {
+  const t = templates().find(x => x.id === SEND?.tpl); if (!t || !(t.inv || (t.gu + t.en).includes("{links}"))) return;
+  await askSent(g);
+}
+function msgPanel() {
+  const missing = live().filter(g => !g.name_gu).length;
+  return `<section class="panel"><h2>WhatsApp messages</h2><p class="meta" style="margin-top:0">Each message has a Gujarati and an English version. The guest is addressed respectfully and only the functions they are invited to are listed.</p>${templates().map(t => `<div class="item"><div><h3>${esc(t.name)}</h3></div><button class="btn" data-act="editTpl" data-id="${esc(t.id)}">Edit</button></div>`).join("")}
+    <div class="row"><button class="btn" data-act="editTpl">+ Add message</button><button class="btn" data-act="names">Gujarati names (${missing} remaining)</button></div></section>
+  <form class="panel" id="setForm"><h2>Message settings</h2><div style="display:grid;gap:12px">
+    <label class="f">Title shown in the app<input name="title" value="${esc(appTitle())}"></label>
+    <div class="two"><label class="f">Host family (Gujarati)<input name="host_gu" value="${esc(S.settings.host_gu)}" placeholder="જોશી પરિવાર"></label><label class="f">Host family (English)<input name="host_en" value="${esc(S.settings.host_en)}" placeholder="Joshi Family"></label></div>
+    <label class="f">Default message language<select name="lang"><option value="gu">ગુજરાતી</option><option value="en" ${S.settings.lang === "en" ? "selected" : ""}>English</option></select></label><button class="btn pri">Save settings</button></div></form>`;
+}
+function tplForm(id) {
+  const t = templates().find(x => x.id === id) || { name: "", gu: "{guest},\nસાદર નમસ્કાર.\n\n\n\n{host}", en: "{guest},\n\n\n\n{host}" }, std = TPL.some(x => x.id === id), changed = std && S.settings.templates?.[id];
+  openDlg(`<form id="tform">${head(id ? "Edit message" : "Add message")}<div class="db"><label class="f">Message name<input name="name" required value="${esc(t.name)}"></label>
+    <label class="f">Gujarati<textarea name="gu" rows="13" lang="gu">${esc(t.gu)}</textarea></label><label class="f">English<textarea name="en" rows="11" lang="en">${esc(t.en)}</textarea></label>
+    <div class="meta">{guest} = respectful greeting with name, {functions} = functions the guest is invited to, {links} = invitation card links, {host} = host family</div></div>
+    <div class="df">${changed ? `<button type="button" class="btn" data-act="resetTpl" data-id="${esc(id)}">Restore original</button>` : id && !std ? `<button type="button" class="btn" data-act="resetTpl" data-id="${esc(id)}">Delete</button>` : ""}<button class="btn pri">Save</button></div></form>`);
+  $("#tform").onsubmit = e => submit(e, fd => { const k = id || "c" + uid().slice(0, 8); return db.update("settings", 1, { templates: { ...(S.settings.templates || {}), [k]: { name: fd.get("name").trim(), gu: fd.get("gu"), en: fd.get("en"), ...(std ? {} : { custom: true }) } } }); });
+}
+function namesView() {
+  const all = live().filter(g => !g.name_gu).sort((a, b) => !guessGu(a.name) - !guessGu(b.name) || (a.serial_no ?? 1e9) - (b.serial_no ?? 1e9)), L = all.slice(0, 25);
+  openDlg(`<form id="nform">${head("Names in Gujarati")}<div class="db">${L.length ? `<div class="meta">${all.length} remaining. Known names are suggested. Check each spelling and correct it if necessary. Blank names are left unchanged.</div>${L.map(g => `<label class="f">${esc(g.name)}<input name="${g.id}" value="${esc(guessGu(g.name))}" autocomplete="off" lang="gu"></label>`).join("")}` : `<div>All guests have a Gujarati name.</div>`}</div>
+    <div class="df">${L.length ? `<button class="btn pri">Save these names</button>` : `<button type="button" class="btn pri" data-act="close">Done</button>`}</div></form>`);
+  $("#nform").onsubmit = async e => {
+    e.preventDefault(); const fd = new FormData(e.target), b = $(".df button", e.target); b.disabled = true; let n = 0;
+    try { for (const g of L) { const v = String(fd.get(g.id) || "").trim(); if (v) { b.textContent = `Saving ${++n}…`; await saveGuest(g.id, { name_gu: v }); } } toast(`${n} names saved`); if (n) namesView(); else $("#dlg").close(); } catch (x) { fail(x); namesView(); }
+  };
+}
+
+/* ------------------------------ Vendors and expenses ------------------------------ */
+const SERVICES = ["Venue", "Catering", "Decoration", "Mandap", "Photography and Video", "Music / DJ", "Sound and Lighting", "Makeup and Hair", "Mehndi", "Priest", "Invitation Cards", "Transport", "Hotel", "Clothing", "Jewellery", "Flowers", "Sweets and Gifts", "Other"];
+const MODES = ["Cash", "UPI", "Bank transfer", "Cheque", "Card"];
+const rs = n => { const x = Math.abs(Math.round(n * 100) / 100); return (n < 0 ? "−" : "") + "₹" + x.toLocaleString("en-IN", { minimumFractionDigits: x % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
+const amt = v => { const n = Math.round(parseFloat(String(v ?? "").replace(/[₹,\s]/g, "")) * 100) / 100; return Number.isFinite(n) && n >= 0 && n < 1e10 ? n : null; };
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const liveV = () => S.vendors.filter(v => !v.deleted_at), liveE = () => S.expenses.filter(e => !e.deleted_at);
+const paysOf = v => liveE().filter(e => e.vendor_id === v.id).sort((a, b) => (a.paid_on || "").localeCompare(b.paid_on || ""));
+function due(v) { const paid = paysOf(v).reduce((a, e) => a + +e.amount, 0), final = +v.final_amount || 0; return { paid, final, bal: Math.max(0, final - paid), cost: Math.max(final, paid) }; }
+const vStatus = v => { const d = due(v); return !d.final ? ["Amount not final", ""] : !d.bal ? ["✓ Fully paid", "ok"] : v.due_date && v.due_date < today() ? ["Overdue", "bad"] : !d.paid ? ["No advance paid", ""] : ["Balance due", ""]; };
+function totals() {
+  const V1 = liveV().map(due), other = liveE().filter(e => !e.vendor_id).reduce((a, e) => a + +e.amount, 0), sum = k => V1.reduce((a, d) => a + d[k], 0);
+  return { cost: sum("cost") + other, paid: sum("paid") + other, bal: sum("bal"), other, budget: +S.settings.budget || 0 };
+}
+function vMoney() {
+  if (S.needUpdate) { $("#main").innerHTML = `<section class="panel"><h2>Expenses</h2><div class="note">Database update required. Run supabase-update-4.sql in Supabase, then reload this page.</div></section>`; return; }
+  const t = totals(), L = liveV().sort((a, b) => (a.service || "").localeCompare(b.service || "") || a.name.localeCompare(b.name)), O = liveE().filter(e => !e.vendor_id).sort((a, b) => (b.paid_on || "").localeCompare(a.paid_on || ""));
+  const up = L.map(v => ({ v, d: due(v) })).filter(x => x.d.bal && x.v.due_date).sort((a, b) => a.v.due_date.localeCompare(b.v.due_date)), cat = new Map();
+  for (const v of L) cat.set(v.service || "Other", (cat.get(v.service || "Other") || 0) + due(v).cost); for (const e of O) cat.set(e.category || "Other", (cat.get(e.category || "Other") || 0) + +e.amount);
+  const tile = (l, v, c, s = "") => `<div class="ticket" style="--c:var(--${c})"><span class="n">${l}</span><b class="mny">${v}</b><small>${s}</small></div>`;
+  $("#main").innerHTML = `<div class="tickets money">${tile("Total expense", rs(t.cost), "f1", "Vendors and other expenses")}${tile("Paid", rs(t.paid), "f3", "Advances and payments")}${tile("Balance to pay", rs(t.bal), "f0", up.length ? "Next due " + fmtDate(up[0].v.due_date) : "")}${t.budget ? tile(t.cost > t.budget ? "Over budget by" : "Budget remaining", rs(Math.abs(t.budget - t.cost)), t.cost > t.budget ? "f5" : "f4", "Budget " + rs(t.budget)) : ""}</div>
+  <div class="row" style="margin-bottom:14px"><button class="btn pri grow" data-act="editV">+ Add vendor</button><button class="btn grow" data-act="editE">+ Other expense</button></div>
+  ${up.length ? `<section class="panel"><h2>Payments due</h2>${up.map(({ v, d }) => `<div class="item"><div><b>${esc(v.name)}</b><div class="meta">${esc(v.service)} · ${fmtDate(v.due_date)}${v.due_date < today() ? ` · <span style="color:#A01313;font-weight:600">Overdue</span>` : ""}</div></div><div style="text-align:right"><b>${rs(d.bal)}</b><br><button class="btn txt" data-act="pay" data-v="${v.id}">Add payment</button></div></div>`).join("")}</section>` : ""}
+  <h2 style="margin:18px 0 8px">Vendors</h2><ul class="list">${L.map(v => { const d = due(v), [s, c] = vStatus(v); return `<li><button class="g" data-act="openV" data-id="${v.id}"><span class="nm">${esc(v.name)}</span><span class="st ${c}">${s}</span><span class="meta">${esc([v.service, v.event_date ? "For " + fmtDate(v.event_date) : ""].filter(Boolean).join(" · "))}</span><span class="meta"></span><span class="vm"><span>Final<b>${d.final ? rs(d.final) : "Not set"}</b></span><span>Paid<b>${rs(d.paid)}</b></span><span>Balance<b>${rs(d.bal)}</b></span></span></button></li>`; }).join("") || `<li class="empty">No vendors yet. Select “+ Add vendor” to begin.</li>`}</ul>
+  <h2 style="margin:22px 0 8px">Other expenses</h2><ul class="list">${O.map(e => `<li><button class="g" data-act="editE" data-id="${e.id}"><span class="nm">${esc(e.title)}</span><span class="nm">${rs(+e.amount)}</span><span class="meta">${esc([e.category, fmtDate(e.paid_on), e.mode, e.paid_by && "Paid by " + e.paid_by].filter(Boolean).join(" · "))}</span></button></li>`).join("") || `<li class="empty">Add shopping, travel and other costs that are not linked to a vendor.</li>`}</ul>
+  <section class="panel" style="margin-top:20px"><h2>Expense by category</h2><div class="scroll"><table><tbody>${[...cat].sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${rs(v)}</td><td>${t.cost ? Math.round(v / t.cost * 100) : 0}%</td></tr>`).join("") || `<tr><td>No expenses yet</td></tr>`}</tbody></table></div></section>
+  <form class="panel" id="budForm"><h2>Budget</h2><div class="row"><input name="budget" inputmode="decimal" aria-label="Total budget" class="grow" style="width:auto" value="${t.budget || ""}" placeholder="Total budget in ₹"><button class="btn pri">Save</button></div></form>
+  <button class="btn" data-act="moneyCsv">Download for Excel (CSV)</button>`;
+}
+const payFields = (e, adv) => `<div class="two"><label class="f">${adv ? "Advance paid (₹)" : "Amount (₹)"}<input name="amount" inputmode="decimal" value="${e.amount ?? ""}" ${adv ? "" : "required"}></label><label class="f">Paid on<input name="paid_on" type="date" value="${esc(e.paid_on || today())}"></label></div>
+  <div class="two"><label class="f">Payment method<select name="mode">${opts(MODES, e.mode, "Select")}</select></label><label class="f">Paid by<input name="paid_by" value="${esc(e.paid_by ?? memberName(S.me.id))}" autocomplete="off"></label></div>`;
+const payRow = fd => ({ amount: amt(fd.get("amount")), paid_on: fd.get("paid_on") || null, mode: fd.get("mode"), paid_by: fd.get("paid_by").trim() });
+function vendorForm(id) {
+  const o = S.vendors.find(x => x.id === id), v = o || { name: "", mobile: "", service: "", final_amount: "", booked_on: today(), event_date: "", due_date: "", function_ids: [], note: "" }, newId = uid(); let okDup = "";
+  const names = [...new Set([...SERVICES, ...liveV().map(x => x.service)].filter(Boolean))];
+  openDlg(`<form id="vform" novalidate>${head(id ? "Edit vendor" : "Add vendor")}<div class="db"><label class="f">Vendor name<input name="name" value="${esc(v.name)}" autocomplete="off"></label>
+    <div class="two"><label class="f">Mobile no.<input name="mobile" type="tel" value="${esc(v.mobile ? (v.mobile.startsWith("91") && v.mobile.length === 12 ? v.mobile.slice(2) : "+" + v.mobile) : "")}" autocomplete="off"></label><label class="f">Service<input name="service" list="svc" value="${esc(v.service)}" autocomplete="off" placeholder="Catering"></label></div><datalist id="svc">${names.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
+    <label class="f">Final amount (₹)<input name="final_amount" inputmode="decimal" value="${+v.final_amount || ""}" placeholder="Leave blank if not final"></label>
+    <div class="two"><label class="f">Booked for date<input name="event_date" type="date" value="${esc(v.event_date)}"></label><label class="f">Booked on<input name="booked_on" type="date" value="${esc(v.booked_on)}"></label></div>
+    <div><b style="font-size:14px">Functions</b>${S.functions.map(f => `<label class="ck"><input type="checkbox" name="fn" value="${f.id}" ${v.function_ids.includes(f.id) ? "checked" : ""}>${esc(f.name)}</label>`).join("")}</div>
+    ${id ? "" : `<div class="share"><h3>Advance</h3>${payFields({}, true)}</div>`}
+    <label class="f">Balance due on<input name="due_date" type="date" value="${esc(v.due_date)}"></label><label class="f">Notes<textarea name="note" rows="3" placeholder="Items included, terms, contact person">${esc(v.note)}</textarea></label><div class="err" id="verr" role="alert" hidden></div></div>
+    <div class="df"><button class="btn pri">Save</button></div></form>`);
+  $("#vform").onsubmit = e => {
+    const fd = new FormData(e.target), er = m => { e.preventDefault(); const x = $("#verr"); x.hidden = false; x.textContent = m; x.scrollIntoView({ block: "nearest" }); }, F = fd.get("final_amount").trim(), adv = (fd.get("amount") || "").trim();
+    const row = { name: fd.get("name").trim(), mobile: phone(fd.get("mobile")), service: fd.get("service").trim(), final_amount: F ? amt(F) : 0, event_date: fd.get("event_date") || null, booked_on: fd.get("booked_on") || null, due_date: fd.get("due_date") || null, function_ids: fd.getAll("fn"), note: fd.get("note").trim() };
+    if (!row.name) return er("Enter the vendor name."); if (row.mobile && !phoneOk(row.mobile)) return er("Enter a valid mobile number."); if (row.final_amount === null) return er("Enter the final amount as a number."); if (adv && amt(adv) === null) return er("Enter the advance as a number.");
+    const dup = liveV().find(x => x.id !== id && (row.mobile && x.mobile === row.mobile || nameKey(x.name) === nameKey(row.name))), k = row.name + row.mobile; if (dup && okDup !== k) { okDup = k; return er(`Possible duplicate: ${dup.name} (${dup.service || "no service"}) is already in the list. If this is a separate booking, select Save again.`); }
+    submit(e, async () => { if (id) await db.update("vendors", id, row, o.updated_at); else { await db.insert("vendors", { id: newId, ...row }); if (adv && amt(adv) > 0) await db.insert("expenses", { ...payRow(fd), title: "Advance", vendor_id: newId, category: row.service, note: "" }); } });
+  };
+}
+function vendorView(id) {
+  const v = S.vendors.find(x => x.id === id); if (!v || v.deleted_at) return toast("Vendor not found."); const d = due(v), P = paysOf(v);
+  openDlg(`${head(v.name)}<div class="db">${v.mobile ? `<div class="row"><a class="btn" href="tel:+${v.mobile}">Call ${esc(showPhone(v.mobile))}</a><a class="btn" href="https://wa.me/${v.mobile}" target="_blank" rel="noopener">WhatsApp chat</a></div>` : ""}
+    <div class="vm big"><span>Final<b>${d.final ? rs(d.final) : "Not set"}</b></span><span>Paid<b>${rs(d.paid)}</b></span><span>Balance<b>${rs(d.bal)}</b></span></div>${d.final && d.paid > d.final ? `<div class="err">Payments are ${rs(d.paid - d.final)} more than the final amount. Please check.</div>` : ""}
+    <div>${[["Service", v.service], ["Booked for", fmtDate(v.event_date)], ["Functions", S.functions.filter(f => v.function_ids.includes(f.id)).map(f => f.name).join(", ")], ["Booked on", fmtDate(v.booked_on)], ["Balance due on", fmtDate(v.due_date)], ["Notes", v.note]].filter(x => x[1]).map(([a, b]) => `<div><span class="meta">${a}:</span> ${esc(b)}</div>`).join("")}</div>
+    <div><h3>Payments</h3>${P.map(e => `<div class="item"><div><b>${rs(+e.amount)}</b> ${esc(e.title)}<div class="meta">${esc([fmtDate(e.paid_on), e.mode, e.paid_by && "Paid by " + e.paid_by, e.note].filter(Boolean).join(" · "))}</div></div><button class="btn" data-act="editE" data-id="${e.id}">Edit</button></div>`).join("") || `<div class="meta">No payments yet.</div>`}</div>
+    <button class="btn pri" data-act="pay" data-v="${v.id}">+ Add payment</button><div class="meta">Added by <b>${esc(memberName(v.created_by))}</b>, ${esc(fmtAt(v.created_at))}. Last updated by <b>${esc(memberName(v.updated_by))}</b></div></div>
+    <div class="df"><button class="btn" data-act="delV" data-id="${v.id}">Delete</button><button class="btn" data-act="editV" data-id="${v.id}">Edit</button></div>`);
+}
+function expenseForm(id, vid) {
+  const o = S.expenses.find(x => x.id === id), v = S.vendors.find(x => x.id === (o?.vendor_id || vid)), e0 = o || { title: v ? (paysOf(v).length ? "Payment" : "Advance") : "", category: v?.service || "", note: "" };
+  openDlg(`<form id="eform">${head(v ? (id ? "Edit payment" : "Add payment") : id ? "Edit expense" : "Other expense")}<div class="db">${v ? `<div><b>${esc(v.name)}</b><div class="meta">Balance ${rs(due(v).bal)}</div></div>` : ""}
+    <label class="f">Description<input name="title" required value="${esc(e0.title)}" autocomplete="off" placeholder="${v ? "Advance" : "Shopping"}"></label>${v ? "" : `<label class="f">Category<input name="category" list="svc2" value="${esc(e0.category)}" autocomplete="off"></label><datalist id="svc2">${SERVICES.map(n => `<option value="${esc(n)}">`).join("")}</datalist>`}
+    ${payFields(e0)}<label class="f">Notes<input name="note" value="${esc(e0.note)}" autocomplete="off"></label><div class="err" id="eerr" role="alert" hidden></div></div><div class="df">${id ? `<button type="button" class="btn" data-act="delE" data-id="${id}">Delete</button>` : ""}<button class="btn pri">Save</button></div></form>`);
+  $("#eform").onsubmit = e => {
+    const fd = new FormData(e.target), row = { ...payRow(fd), title: fd.get("title").trim(), category: v ? v.service : fd.get("category").trim(), note: fd.get("note").trim(), vendor_id: v?.id || null };
+    if (!row.amount) { e.preventDefault(); const x = $("#eerr"); x.hidden = false; x.textContent = "Enter the amount as a number."; return; }
+    submit(e, () => id ? db.update("expenses", id, row, o.updated_at) : db.insert("expenses", row)).then(() => { if (v && !$("#dlg").open) vendorView(v.id); });
+  };
+}
+function moneyCsv() {
+  const t = totals(), rows = [["Vendor", "Service", "Mobile", "Booked for", "Booked on", "Functions", "Final amount", "Paid", "Balance", "Balance due on", "Notes"], ...liveV().map(v => { const d = due(v); return [v.name, v.service, showPhone(v.mobile), v.event_date, v.booked_on, S.functions.filter(f => v.function_ids.includes(f.id)).map(f => f.name).join(", "), d.final, d.paid, d.bal, v.due_date, v.note]; }), [],
+  ["Payments and expenses"], ["Date", "Vendor", "Description", "Category", "Amount", "Method", "Paid by", "Notes"], ...liveE().sort((a, b) => (a.paid_on || "").localeCompare(b.paid_on || "")).map(e => [e.paid_on, S.vendors.find(v => v.id === e.vendor_id)?.name || "", e.title, e.category, e.amount, e.mode, e.paid_by, e.note]), [], ["Total expense", t.cost], ["Paid", t.paid], ["Balance to pay", t.bal], ...(t.budget ? [["Budget", t.budget]] : [])];
+  csvFile(rows, "Wedding expenses.csv");
 }
 
 /* ------------------------------ Function + card forms ------------------------------ */
@@ -601,10 +800,11 @@ function fnForm(id) {
   openDlg(`<form id="fform">${head(id ? "Edit function" : "Add function")}<div class="db">
     <label class="f">Function name<input name="name" required value="${esc(f.name)}"></label>
     <div class="two"><label class="f">Date<input name="event_date" type="date" value="${esc(f.event_date)}"></label><label class="f">Time<input name="event_time" placeholder="7:00 PM" value="${esc(f.event_time)}"></label></div>
-    <label class="f">Venue<input name="venue" value="${esc(f.venue)}"></label></div>
+    <label class="f">Venue<input name="venue" value="${esc(f.venue)}"></label>
+    <label class="f">Function name in Gujarati<input name="name_gu" lang="gu" value="${esc(f.name_gu || (f.name ? fnGu(f) : ""))}" placeholder="શુભ લગ્ન"></label><label class="f">Venue in Gujarati<input name="venue_gu" lang="gu" value="${esc(f.venue_gu)}"></label></div>
     <div class="df">${id ? `<button type="button" class="btn" data-act="delFn" data-id="${id}">Delete</button>` : ""}<button class="btn pri">Save</button></div></form>`);
   $("#fform").onsubmit = e => submit(e, async fd => {
-    const row = { name: fd.get("name").trim(), event_date: fd.get("event_date") || null, event_time: fd.get("event_time").trim(), venue: fd.get("venue").trim() };
+    const row = { name: fd.get("name").trim(), event_date: fd.get("event_date") || null, event_time: fd.get("event_time").trim(), venue: fd.get("venue").trim(), name_gu: fd.get("name_gu").trim(), venue_gu: fd.get("venue_gu").trim() };
     id ? await db.update("functions", id, row) : await db.insert("functions", { ...row, sort: Math.max(0, ...S.functions.map(x => x.sort)) + 1 });
   });
 }
@@ -633,12 +833,15 @@ async function submit(e, fn) {
   e.preventDefault(); const b = $$("button", e.target); const fd = new FormData(e.target); b.forEach(x => x.disabled = true);
   try { await fn(fd); await refresh(); $("#dlg").close(); toast("Changes saved"); } catch (x) { fail(x); } finally { b.forEach(x => x.disabled = false); }
 }
-function csv() {
+function csvFile(rows, name) {
   const q = v => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s) && !/^\+\d+$/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
+  download(new Blob(["\ufeff" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv" }), name);
+}
+function csv() {
   const yn = v => v ? "YES" : "NO";
-  const rows = [["Sr. No.", "Guest Name", "Mobile No.", "Category", "Total", ...S.functions.flatMap(f => [f.name + " Invited", f.name + " Coming"]), "Invitation Sent", "RSVP Confirmed", "Hotel Required", "Remarks", "Place", "Relation", "Side", "Added By", "Added On"],
-  ...filtered().map(g => [g.serial_no, g.name, showPhone(g.mobile), g.category, g.family || "", ...S.functions.flatMap(f => { const i = g.invites[f.id]; return i ? [i.n, coming(i) ?? ""] : ["", ""]; }), yn(isSent(g)), yn(g.rsvp), (g.hotel || "").toUpperCase(), g.note, g.place, g.relation, g.side, memberName(g.created_by), fmtAt(g.created_at)])];
-  download(new Blob(["\ufeff" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv" }), "Guest list.csv");
+  const rows = [["Sr. No.", "Guest Name", "Mobile No.", "Category", "Total", ...S.functions.flatMap(f => [f.name + " Invited", f.name + " Coming"]), "Invitation Sent", "RSVP Confirmed", "Hotel Required", "Remarks", "Name in Gujarati", "Place", "Relation", "Side", "Added By", "Added On"],
+  ...filtered().map(g => [g.serial_no, g.name, showPhone(g.mobile), g.category, g.family || "", ...S.functions.flatMap(f => { const i = g.invites[f.id]; return i ? [i.n, coming(i) ?? ""] : ["", ""]; }), yn(isSent(g)), yn(g.rsvp), (g.hotel || "").toUpperCase(), g.note, g.name_gu, g.place, g.relation, g.side, memberName(g.created_by), fmtAt(g.created_at)])];
+  csvFile(rows, "Guest list.csv");
 }
 function download(b, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 
@@ -697,9 +900,10 @@ const colName = i => { let s = ""; for (i++; i; i = Math.floor((i - 1) / 26)) s 
 const GUESS = {
   serial_no: /^(s\.?\s*(r\.?|l\.?)?\s*\.?\s*(no|n)\.?|sr\.?|serial.*|no\.?|#|index)$/i, mobile: /mob|phone|contact|whats|number|cell/i, family: /^(?!.*name).*family|total.*(mem|person|people)|(mem|person|people).*total|^members?$|^total$/i,
   relation: /relat|relet|rilat|\bof whom|reference|\bref\b/i, name: /name|guest|naam/i, place: /place|city|village|town|address|gaam|gam\b/i, note: /note|remark|comment/i,
+  name_gu: /(gujarati|gujrati|ગુજરાતી).*|^નામ$/i,
   category: /categ|group|\btype\b/i, sent: /(invit|card|kankotri).*sent|^sent$/i, rsvp: /rsvp|r\.s\.v\.p/i, hotel: /hotel|accom|\broom|\bstay/i
 };
-const FIELDS = [["serial_no", "Sr. no."], ["name", "Guest name (required)"], ["mobile", "Mobile no."], ["category", "Category"], ["family", "Total (family)"], ["sent", "Invitation sent"], ["rsvp", "RSVP confirmed"], ["hotel", "Hotel required"], ["note", "Remarks"], ["place", "Place"], ["relation", "Relation"]];
+const FIELDS = [["serial_no", "Sr. no."], ["name", "Guest name (required)"], ["mobile", "Mobile no."], ["category", "Category"], ["family", "Total (family)"], ["sent", "Invitation sent"], ["rsvp", "RSVP confirmed"], ["hotel", "Hotel required"], ["note", "Remarks"], ["name_gu", "Name in Gujarati"], ["place", "Place"], ["relation", "Relation"]];
 function importPick(err) {
   openDlg(`${head("Import Excel")}<div class="db"><div>Choose your guest list. You can check the columns before anything is added.</div>
     <label class="f">Excel file (.xlsx) or CSV<input id="ifile" type="file" accept=".xlsx,.xlsm,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
@@ -727,7 +931,7 @@ function useSheet(i) {
   const ACTUAL = /actual|confirm|final|coming|attend|aav/i, words = f => f.name.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 3 && !/^(event|ceremony|function|wedding)$/.test(w));
   const hit = f => x => { const l = x.toLowerCase(); const pl = t => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\b(event|function)\b/g, "").trim(); return !!pl(f.name) && pl(x).includes(pl(f.name)) || words(f).some(w => l.includes(w)) || /wedding|marriage/i.test(f.name) && !/pre/i.test(f.name) && /wedding|marriage|marraige|merrage|lagna|lagan/.test(l) && !/pre/.test(l); };
   for (const f of S.functions) { take("a_" + f.id, x => ACTUAL.test(x) && hit(f)(x)); take("y_" + f.id, x => /yes\s*\/?\s*(or)?\s*no|\by\s*\/\s*n\b/i.test(x) && hit(f)(x)); take("n_" + f.id, x => !ACTUAL.test(x) && hit(f)(x)); }
-  for (const k of ["serial_no", "sent", "rsvp", "hotel", "category", "mobile", "relation", "family", "name", "place", "note"]) take(k, x => GUESS[k].test(x));
+  for (const k of ["serial_no", "name_gu", "sent", "rsvp", "hotel", "category", "mobile", "relation", "family", "name", "place", "note"]) take(k, x => GUESS[k].test(x));
   Object.assign(IMP, { sheet: i, cols, data, map, dup: false });
 }
 function importMap() {
@@ -781,7 +985,7 @@ function buildImport() {
       if (Number.isNaN(a)) { warn.push(`${name}: ${f.name} actual “${av}” is unclear and was saved in Remarks`); notes.push(f.name + " actual: " + av); }
       if (n || a) invites[f.id] = a > 0 ? { n: n || a, r: "yes", a } : a === 0 ? { n, r: "no" } : { n, r: "pending" };
     }
-    const g = { id: uid(), serial_no: sn > 0 && sn < 1e6 ? sn : null, name, mobile, relation: cell(r, M.relation), family, place: cell(r, M.place), side: "", category: cats().find(c => c.toLowerCase() === cat.toLowerCase()) || cat, rsvp, hotel, sent_at: sent ? new Date().toISOString() : null, note: notes.filter(Boolean).join("; "), invites };
+    const g = { id: uid(), serial_no: sn > 0 && sn < 1e6 ? sn : null, name, mobile, relation: cell(r, M.relation), family, place: cell(r, M.place), side: "", category: cats().find(c => c.toLowerCase() === cat.toLowerCase()) || cat, rsvp, hotel, name_gu: cell(r, M.name_gu), sent_at: sent ? new Date().toISOString() : null, note: notes.filter(Boolean).join("; "), invites };
     const d = findDup(g, seen);
     if (d) (d.type === "mobile" ? block : dups).push({ g, with: `${d.g.name}, ${showPhone(d.g.mobile) || "no mobile"} (${d.g.file ? "same Excel file" : "already in the list"}${d.g.serial_no ? ", Sr. no. " + d.g.serial_no : ""})` }); else out.push(g);
     if (d?.type !== "mobile") seen.push({ id: g.id, name, mobile, serial_no: g.serial_no, file: true, _k: nameKey(name) });
@@ -831,12 +1035,22 @@ const A = {
   async restore(b) { await saveGuest(b.dataset.id, { deleted_at: null }); guestView(b.dataset.id); },
   async delFn(b) { const f = S.functions.find(x => x.id === b.dataset.id), n = live().filter(g => g.invites?.[f.id]).length; if (await ask(`Delete the function “${f.name}”? It has ${n} guest ${n === 1 ? "entry" : "entries"}. This cannot be undone.`, "Delete")) { await db.remove("functions", f.id); if (V.fn === f.id) V.fn = ""; await refresh(); $("#dlg").close(); } },
   async delCard(b) { const c = S.cards.find(x => x.id === b.dataset.id); if (await ask(`Delete the card “${c.title}”? Links already sent to guests will stop working. This cannot be undone.`, "Delete")) { await db.remove("cards", c.id); await db.removeFile(c.path).catch(console.error); await refresh(); $("#dlg").close(); } },
-  wa(b) { const g = S.guests.find(x => x.id === b.dataset.id); if (!$("#dlg").open && (noCard(g).length || !fnsOf(g).length)) return guestView(g.id); window.open(`https://wa.me/${g.mobile}?text=${encodeURIComponent(messageFor(g, $("#dlg").open ? chosen(g) : cardsOf(g)))}`, "_blank", "noopener"); return askSent(g); },
+  wa(b) { sendView(b.dataset.id); }, lang(b) { const id = SEND.id; sendView(id, { lang: b.dataset.v }); return saveGuest(id, { lang: b.dataset.v }); },
+  async waGo(b) {
+    const g = S.guests.find(x => x.id === b.dataset.id), text = $("#stext").value, gu = $("#sgu")?.value.trim();
+    window.open(`https://wa.me/${g.mobile}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+    if (gu && gu !== g.name_gu) await saveGuest(g.id, { name_gu: gu }).catch(fail); return markInvited(g);
+  },
+  editTpl(b) { tplForm(b.dataset.id); }, names() { namesView(); },
+  async resetTpl(b) { if (await ask("Remove your changes to this message? A message you created will be deleted.", "Continue")) { const t = { ...S.settings.templates }; delete t[b.dataset.id]; await db.update("settings", 1, { templates: t }); await refresh(); $("#dlg").close(); } },
+  editV(b) { vendorForm(b.dataset.id); }, openV(b) { vendorView(b.dataset.id); }, editE(b) { expenseForm(b.dataset.id); }, pay(b) { expenseForm(null, b.dataset.v); }, moneyCsv,
+  async delV(b) { const v = S.vendors.find(x => x.id === b.dataset.id); if (paysOf(v).length) return toast("Delete this vendor’s payments first, so that paid amounts are not lost."); if (await ask(`Delete the vendor ${v.name}?`, "Delete")) { await db.update("vendors", v.id, { deleted_at: new Date().toISOString() }, v.updated_at); await refresh(); $("#dlg").close(); toast("Vendor deleted"); } },
+  async delE(b) { const e = S.expenses.find(x => x.id === b.dataset.id); if (await ask(`Delete ${e.title}, ${rs(+e.amount)}?`, "Delete")) { await db.update("expenses", e.id, { deleted_at: new Date().toISOString() }, e.updated_at); await refresh(); $("#dlg").close(); toast("Deleted"); } },
   async file(b) {
     const g = S.guests.find(x => x.id === b.dataset.id), cs = chosen(g); if (!cs.length) return toast("Select at least one card.");
     const files = await Promise.all(cs.map(getFile));
     if (canShareFiles()) { try { await navigator.share({ files }); } catch (e) { if (e.name === "AbortError") return; throw e; } } else files.forEach(f => download(f, f.name));
-    return askSent(g);
+    return markInvited(g);
   },
   async logout() { await db.signOut(); location.reload(); }
 };
@@ -865,7 +1079,7 @@ document.addEventListener("change", async e => {
     }
   } catch (x) { fail(x); }
 });
-document.addEventListener("submit", e => { if (e.target.id === "setForm") { submit(e, fd => db.update("settings", 1, { title: fd.get("title").trim(), message: fd.get("message") })); } });
+document.addEventListener("submit", e => { if (e.target.id === "setForm") submit(e, fd => db.update("settings", 1, { title: fd.get("title").trim(), host_gu: fd.get("host_gu").trim(), host_en: fd.get("host_en").trim(), lang: fd.get("lang") })); else if (e.target.id === "budForm") { const n = amt(new FormData(e.target).get("budget") || 0); if (n === null) { e.preventDefault(); toast("Enter the budget as a number."); } else submit(e, () => db.update("settings", 1, { budget: n })); } });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.me && !DEMO) refreshSoon(); });
 
 /* ------------------------------ Start ------------------------------ */

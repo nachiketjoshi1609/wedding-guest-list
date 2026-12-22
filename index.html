@@ -352,7 +352,7 @@ function fail(e) {
   if (e?.conflict) { toast("Someone else has just updated this entry. The latest details are now loaded. Please try again."); return refresh(); }
   const dm = dupMsg(e); if (dm) return toast(dm);
   if (/JWT|session/i.test(e?.message || "")) { toast("Your session has expired. Please sign in again."); return; }
-  if (/serial_no|relation|family|rsvp|hotel|sent_functions|name_gu|venue_gu|title|lang|templates|host_|budget|vendors|expenses/.test(e?.message || "") && /column|schema/.test(e.message)) { toast("Database update required. Run supabase-update-4.sql in Supabase first."); return; }
+  if (/serial_no|relation|family|rsvp|hotel|sent_functions|name_gu|venue_gu|map_url|title|lang|templates|host_|budget|vendors|expenses/.test(e?.message || "") && /column|schema/.test(e.message)) { toast("Database update required. Run supabase-update-5.sql in Supabase first."); return; }
   toast(navigator.onLine === false ? "You are offline. Changes were not saved." : "Something went wrong: " + (e?.message || "unknown error"));
 }
 function ask(msg, okText, danger) {
@@ -464,7 +464,7 @@ function vSetup() {
   ${coverage()}
   ${msgPanel()}`;
 }
-const FIELD = { name: "Name", mobile: "Mobile", place: "Place", side: "Side", category: "Category", relation: "Relation", family: "Total", serial_no: "Sr. no.", rsvp: "RSVP confirmed", hotel: "Hotel required", note: "Remarks", event_date: "Date", event_time: "Time", venue: "Venue", title: "Title", message: "Message", name_gu: "Name in Gujarati", venue_gu: "Venue in Gujarati", lang: "Message language", host_gu: "Host family (Gujarati)", host_en: "Host family (English)", budget: "Budget", service: "Service", final_amount: "Final amount", booked_on: "Booked on", due_date: "Balance due on", amount: "Amount", paid_on: "Paid on", mode: "Payment method", paid_by: "Paid by", function_ids: "Functions", path: "File", sort: "Order" };
+const FIELD = { name: "Name", mobile: "Mobile", place: "Place", side: "Side", category: "Category", relation: "Relation", family: "Total", serial_no: "Sr. no.", rsvp: "RSVP confirmed", hotel: "Hotel required", note: "Remarks", event_date: "Date", event_time: "Time", venue: "Venue", title: "Title", message: "Message", name_gu: "Name in Gujarati", venue_gu: "Venue in Gujarati", map_url: "Google Maps link", lang: "Message language", host_gu: "Host family (Gujarati)", host_en: "Host family (English)", budget: "Budget", service: "Service", final_amount: "Final amount", booked_on: "Booked on", due_date: "Balance due on", amount: "Amount", paid_on: "Paid on", mode: "Payment method", paid_by: "Paid by", function_ids: "Functions", path: "File", sort: "Order" };
 const fnName = id => S.functions.find(f => f.id === id)?.name || "Deleted function";
 function describe(l) {
   const out = [];
@@ -597,20 +597,27 @@ async function askSent(g) {
 const GU_MONTH = ["જાન્યુઆરી", "ફેબ્રુઆરી", "માર્ચ", "એપ્રિલ", "મે", "જૂન", "જુલાઈ", "ઑગસ્ટ", "સપ્ટેમ્બર", "ઑક્ટોબર", "નવેમ્બર", "ડિસેમ્બર"];
 const GU_DAY = ["રવિવાર", "સોમવાર", "મંગળવાર", "બુધવાર", "ગુરુવાર", "શુક્રવાર", "શનિવાર"];
 const guNum = v => String(v).replace(/\d/g, d => "૦૧૨૩૪૫૬૭૮૯"[d]);
-const GU_FN = { "grah shanti": "ગ્રહ શાંતિ", "marriage": "શુભ લગ્ન", "wedding": "શુભ લગ્ન", "wedding ceremony": "શુભ લગ્ન", "reception": "સ્વાગત સમારંભ", "haldi": "પીઠી", "mehndi": "મહેંદી", "garba": "ગરબા", "sangeet": "સંગીત સંધ્યા", "mandap": "મંડપ મુહૂર્ત", "engagement": "સગાઈ" };
+const GU_FN = { "grah shanti": "ગ્રહ શાંતિ", "gruh shanti": "ગ્રહ શાંતિ", "marriage": "શુભ લગ્ન", "wedding": "શુભ લગ્ન", "wedding ceremony": "શુભ લગ્ન", "reception": "સ્વાગત સમારંભ", "haldi": "પીઠી", "mehndi": "મહેંદી", "garba": "ગરબા", "sangeet": "સંગીત સંધ્યા", "mandap": "મંડપ મુહૂર્ત", "engagement": "સગાઈ" };
 const fnGu = f => f.name_gu || GU_FN[f.name.trim().toLowerCase()] || f.name;
 function timeGu(t) {
   const m = t.trim().match(/^(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)$/i); if (!m) return guNum(t);
   const h = +m[1] % 12 + (/pm/i.test(m[3]) ? 12 : 0), part = h >= 4 && h < 12 ? "સવારે" : h >= 12 && h < 16 ? "બપોરે" : h >= 16 && h < 20 ? "સાંજે" : "રાત્રે";
-  return `${part} ${guNum(m[1] + ":" + (m[2] || "00"))} કલાકે`;
+  return `${part} ${guNum(+m[1] + ":" + (m[2] || "00"))} કલાકે`;
 }
+function fnParts(f, lang) {
+  const gu = lang === "gu"; let date = "";
+  if (f.event_date) { const [y, m, d] = f.event_date.split("-").map(Number), t = new Date(y, m - 1, d), th = d % 10 === 1 && d !== 11 ? "st" : d % 10 === 2 && d !== 12 ? "nd" : d % 10 === 3 && d !== 13 ? "rd" : "th"; date = gu ? `તા. ${guNum(d)} ${GU_MONTH[m - 1]} ${guNum(y)}, ${GU_DAY[t.getDay()]}` : `${t.toLocaleDateString("en-GB", { weekday: "long" })}, ${d}${th} ${t.toLocaleDateString("en-GB", { month: "long" })} ${y}`; }
+  return { name: gu ? fnGu(f) : f.name, date, time: f.event_time ? (gu ? timeGu(f.event_time) : f.event_time) : "", venue: (gu ? f.venue_gu || f.venue : f.venue) || "" };
+}
+const fnIcon = f => /wedding|marriage|lagna/i.test(f.name) ? "💍" : /shanti|puja|pooja/i.test(f.name) ? "🌺" : /reception/i.test(f.name) ? "✨" : "🎉";
 function fnText(f, lang) {
-  let date = "";
-  if (f.event_date) { const [y, m, d] = f.event_date.split("-").map(Number), t = new Date(y, m - 1, d); date = lang === "gu" ? `તા. ${guNum(d)} ${GU_MONTH[m - 1]} ${guNum(y)}, ${GU_DAY[t.getDay()]}` : t.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); }
-  const v = lang === "gu" ? f.venue_gu || f.venue : f.venue;
-  return [`❁ *${lang === "gu" ? fnGu(f) : f.name}*`, date, f.event_time && (lang === "gu" ? "સમય: " + timeGu(f.event_time) : "Time: " + f.event_time), v && (lang === "gu" ? "સ્થળ: " : "Venue: ") + v].filter(Boolean).join("\n");
+  const p = fnParts(f, lang);
+  return [`${fnIcon(f)} *${p.name}*`, [p.date && "📅 " + p.date, p.time && "⏰ " + p.time, p.venue && "📍 " + p.venue].filter(Boolean).join("\n"), f.map_url && `📍 ${lang === "gu" ? "ગૂગલ મેપ્સ" : "Google Maps"}: ${f.map_url}`].filter(Boolean).join("\n\n");
 }
 const TPL = [
+  { id: "family", name: "Wedding invitation", inv: true,
+    gu: "🌸 *લગ્ન આમંત્રણ* 🌸\n\n{guest},\nસાદર નમસ્કાર.\n\nઅત્યંત હર્ષ અને સ્નેહ સાથે જણાવવાનું કે નચિકેત અને દર્શિની તેમના સહજીવનની મંગલ શરૂઆત કરી રહ્યાં છે. આ શુભ અવસરે પધારી નવદંપતીને આશીર્વાદ આપવા આપને હાર્દિક આમંત્રણ છે.\n\n💫 *માંગલિક પ્રસંગ* 💫\n\n{functions}\n\nઆપની ઉપસ્થિતિ અને આશીર્વાદ અમારા આ પ્રસંગને વધુ વિશેષ બનાવશે.\n\nઆનંદની આ ક્ષણો આપની સાથે ઊજવવા અમે આતુર છીએ! ❤️\n\nસ્નેહ સહ,\n{host}",
+    en: "🌸 *Wedding Invitation* 🌸\n\nDear {person},\n\nWith immense joy and love, we cordially invite you to join us and bless the couple *Nachiket and Darshini* as they begin their beautiful journey together.\n\n💫 *Wedding Celebrations* 💫\n\n{functions}\n\nYour presence and blessings will make our celebrations even more special.\n\nWe eagerly look forward to celebrating these beautiful moments with you! ❤️\n\nWarm regards,\n{host}" },
   { id: "invite", name: "Invitation (traditional)", inv: true,
     gu: "*॥ શ્રી ગણેશાય નમઃ ॥*\n\n{guest},\nસાદર નમસ્કાર.\n\nશ્રી ગણેશજીની અસીમ કૃપા અને વડીલોના શુભ આશીર્વાદથી\n\n✦ *ચિ. નચિકેત તથા ચિ. દર્શિની* ✦\n\nલગ્નના પવિત્ર બંધને બંધાઈ રહ્યાં છે.\n\nઆ મંગલ અવસર નિમિત્તે નીચે જણાવેલ પ્રસંગે પધારી, નવદંપતીને શુભાશિષ પાઠવવા આપને અમારું ભાવભર્યું આમંત્રણ છે.\n\n{functions}\n\nઆમંત્રણ પત્રિકા:\n{links}\n\nઆપની ઉપસ્થિતિ અમારા આનંદમાં અભિવૃદ્ધિ કરશે.\n\nદર્શનાભિલાષી,\n{host}",
     en: "{guest},\n\nWith the blessings of Lord Ganesha and our elders, we joyfully announce the wedding of\n\n✦ *Nachiket & Darshini* ✦\n\nWe request the honour of your presence, and your blessings for the couple, at the following:\n\n{functions}\n\nInvitation card:\n{links}\n\nYour presence will add greatly to our joy.\n\nWith warm regards,\n{host}" },
@@ -649,18 +656,18 @@ function guessGu(name) {
 const TYPED = /^\s*(mr|mrs|miss|ms|dr|shri|shree|smt|kum)\b\.?\s*/i, TYPED_KEY = { mr: "mr", shri: "mr", shree: "mr", mrs: "mrs", smt: "mrs", miss: "ms", ms: "ms", kum: "ms", dr: "dr" };
 const bareName = n => n.replace(TYPED, "") || n;
 const nice = n => n === n.toUpperCase() ? n.toLowerCase().replace(/(^|[\s.&(-])\p{L}/gu, c => c.toUpperCase()) : n;
-function salute(g, lang) {
+function salute(g, lang, plain) {
   const gu = lang === "gu", typed = TYPED_KEY[g.name.match(TYPED)?.[1].toLowerCase()], bare = bareName(g.name), name = gu ? g.name_gu || guessGu(bare) || nice(bare) : nice(bare), i = gu ? 0 : 1;
   const isFamily = /\b(family|parivar)\b|પરિવાર/i.test(name), has = /^\s*(શ્રી|ડૉ|કુ\.|અ\.સૌ)/i.test(name);
   const auto = typed ? typed : !has && !isFamily && /(bhai|kumar|lal)\b/i.test(g.name) ? "mr" : "", t = g.title === "none" || has ? "" : TITLE[g.title || auto]?.[i] || "";
   const most = Math.max(0, ...fnsOf(g).map(f => g.invites[f.id].n)), fam = !isFamily && most > 1 && most >= (g.family || 0) && g.title !== "couple" || !isFamily && g.title === "couple" && most > 2 && most >= (g.family || 0);
-  return `${gu ? "આદરણીય" : "Respected"} ${t ? t + " " : ""}${name}${fam ? (gu ? " તથા પરિવાર" : " and family") : ""}`;
+  return `${plain ? "" : gu ? "આદરણીય " : "Respected "}${t ? t + " " : ""}${name}${fam ? (gu ? " તથા પરિવાર" : " and family") : ""}`;
 }
 function messageFor(g, cards, tpl, lang) {
-  const v = { guest: salute(g, lang), name: lang === "gu" ? g.name_gu || g.name : g.name, functions: fnsOf(g).map(f => fnText(f, lang)).join("\n\n"), links: cards.map(c => `${c.title}: ${db.url(c.path)}`).join("\n"), host: (lang === "gu" ? S.settings.host_gu : S.settings.host_en) || "" };
+  const v = { guest: salute(g, lang), person: salute(g, lang, true), name: lang === "gu" ? g.name_gu || g.name : g.name, functions: fnsOf(g).map(f => fnText(f, lang)).join("\n\n"), links: cards.map(c => `${c.title}: ${db.url(c.path)}`).join("\n"), host: (lang === "gu" ? S.settings.host_gu : S.settings.host_en) || "" };
   const text = tpl[lang] || tpl[lang === "gu" ? "en" : "gu"] || "";
   // Leave out a paragraph when its cards, or the functions, are not available
-  return text.split(/\n[ \t]*\n/).filter(p => !(p.includes("{links}") && !v.links || p.includes("{functions}") && !v.functions || p.includes("{host}") && !v.host)).join("\n\n").replace(/\{(guest|name|functions|links|host)\}/g, (_, k) => v[k]).replace(/[ \t]+$/gm, "").trim();
+  return text.split(/\n[ \t]*\n/).filter(p => !(p.includes("{links}") && !v.links || p.includes("{functions}") && !v.functions || p.includes("{host}") && !v.host)).join("\n\n").replace(/\{(guest|person|name|functions|links|host)\}/g, (_, k) => v[k]).replace(/[ \t]+$/gm, "").trim();
 }
 /* ------------------------------ Invitation card image, made for each guest ------------------------------ */
 const CARD = {
@@ -692,7 +699,7 @@ async function drawCard(g, lang, style) {
   const say = (t, cx, y, font, color, spacing) => { x.font = font; x.fillStyle = color; x.textAlign = "center"; x.textBaseline = "alphabetic"; x.fillText(t, cx, y); };
   const flower = (cx, cy, r, c1, c2, n = 12) => { for (const [k, rr, c, o] of [[n, r, c1, 0], [n, r * .72, c2, Math.PI / n]]) { x.fillStyle = c; for (let i = 0; i < k; i++) { x.save(); x.translate(cx, cy); x.rotate(i * 2 * Math.PI / k + o); x.beginPath(); x.ellipse(0, -rr * .62, rr * .2, rr * .38, 0, 0, 7); x.fill(); x.restore(); } } x.fillStyle = c1; x.beginPath(); x.arc(cx, cy, r * .2, 0, 7); x.fill(); };
   const rule = (y, w) => { x.strokeStyle = C.line; x.lineWidth = 2; for (const s of [-1, 1]) { x.beginPath(); x.moveTo(W / 2 + s * 34, y); x.lineTo(W / 2 + s * w, y); x.stroke(); x.fillStyle = C.line; x.beginPath(); x.arc(W / 2 + s * w, y, 4, 0, 7); x.fill(); } flower(W / 2, y, 20, "#E08A00", "#FFC445", 8); };
-  const details = f => { const L = fnText(f, lang).split("\n").slice(1).map(s => s.replace(/^[^\p{L}]+/u, "")); return L; };
+  const details = f => { const p = fnParts(f, lang); return [p.date, p.time && (gu ? "સમય: " : "Time: ") + p.time, p.venue && (gu ? "સ્થળ: " : "Venue: ") + p.venue].filter(Boolean); };
   const paint = draw => {
     let y = C.photo && A.photo ? 640 : 215; const mid = W / 2, put = (t, font, color, lh, w = IN) => { for (const l of wrap(t, font, w)) { if (draw) say(l, mid, y, font, color); y += lh; } };
     if (draw) x.drawImage(A.logo, mid - 115, y - 90, 230, 230); y += 200;
@@ -743,10 +750,12 @@ function showCard(g) {
   }).catch(e => { console.error(e); const w = $("#cwait"); if (job === cardJob && w) w.textContent = "The card could not be created. Check your connection and open this window again."; });
 }
 const isPhone = () => matchMedia("(pointer:coarse)").matches && canShareFiles();
+/* This address keeps emojis intact when WhatsApp opens */
+const waLink = (m, text) => `https://api.whatsapp.com/send?phone=${m}&text=${encodeURIComponent(text)}`;
 let SEND = null;
 function sendView(id, change) {
   const g = S.guests.find(x => x.id === id); if (!g) return toast("Guest not found.");
-  const T = templates(); SEND = change && SEND?.id === id ? { ...SEND, ...change } : { id, tpl: "invite", lang: g.lang || S.settings.lang || "gu", off: [], style: SEND?.style || "ivory" };
+  const T = templates(); SEND = change && SEND?.id === id ? { ...SEND, ...change } : { id, tpl: "family", lang: g.lang || S.settings.lang || "gu", off: [], style: SEND?.style || "ivory" };
   const t = T.find(x => x.id === SEND.tpl) || T[0], lang = SEND.lang, uses = (t[lang] || "").includes("{links}"), cs = cardsOf(g), on = cs.filter(c => !SEND.off.includes(c.id)), miss = uses ? noCard(g) : [], sug = g.name_gu || guessGu(bareName(g.name)), noDate = fnsOf(g).filter(f => !f.event_date), none = !fnsOf(g).length, stop = t.inv && none;
   const y = $("#dlg").open && change ? $("#dlg").scrollTop : 0;
   const d = openDlg(`${head("Send on WhatsApp")}<div class="db" data-send="${g.id}">
@@ -763,7 +772,7 @@ function sendView(id, change) {
     ${uses ? cs.map(c => `<label class="ck"><input type="checkbox" data-card="${c.id}" ${on.includes(c) ? "checked" : ""}><span class="grow">${esc(c.title)}</span><a href="${esc(db.url(c.path))}" target="_blank" rel="noopener">View</a></label>`).join("") + (cs.length ? `<button class="btn" id="fileBtn" data-act="file" data-id="${g.id}" disabled>Preparing file…</button>` : "") : ""}
     ${noDate.length ? `<div class="note">Date not set: ${esc(noDate.map(f => f.name).join(", "))}. Add it in the Functions tab.</div>` : ""}
     ${!S.settings[lang === "gu" ? "host_gu" : "host_en"] ? `<div class="note">The host family name is blank. Add it in Functions &gt; Message settings.</div>` : ""}
-    <label class="f">Message with the card (you can edit it)<textarea id="stext" rows="14" lang="${lang}">${esc(messageFor(g, on, t, lang))}</textarea></label></div>
+    <label class="f">Message with the card (you can edit it)<textarea id="stext" rows="14" lang="${lang}">${esc(messageFor(g, on, t, lang))}</textarea></label><button class="btn" data-act="copyMsg">Copy message</button></div>
     <div class="df">${t.inv ? `<button class="btn" data-act="waGo" data-id="${g.id}" ${g.mobile && !stop ? "" : "disabled"}>Message only</button><button class="btn wa" data-act="cardGo" data-id="${g.id}" data-needcard data-off="${stop || !g.mobile && !isPhone() ? 1 : 0}" disabled>${isPhone() ? "Send card" : "Copy card and open chat"}</button>` : `<button class="btn wa" data-act="waGo" data-id="${g.id}" ${g.mobile ? "" : "disabled"}>Open WhatsApp</button>`}</div>`);
   d.scrollTop = y;
   if (t.inv && !none) showCard(g);
@@ -791,7 +800,7 @@ function tplForm(id) {
   const t = templates().find(x => x.id === id) || { name: "", gu: "{guest},\nસાદર નમસ્કાર.\n\n\n\n{host}", en: "{guest},\n\n\n\n{host}" }, std = TPL.some(x => x.id === id), changed = std && S.settings.templates?.[id];
   openDlg(`<form id="tform">${head(id ? "Edit message" : "Add message")}<div class="db"><label class="f">Message name<input name="name" required value="${esc(t.name)}"></label>
     <label class="f">Gujarati<textarea name="gu" rows="13" lang="gu">${esc(t.gu)}</textarea></label><label class="f">English<textarea name="en" rows="11" lang="en">${esc(t.en)}</textarea></label>
-    <div class="meta">{guest} = respectful greeting with name, {functions} = functions the guest is invited to, {links} = invitation card links, {host} = host family</div></div>
+    <div class="meta">{guest} = respectful greeting with name, {person} = name with title only, {functions} = functions the guest is invited to, {links} = invitation card links, {host} = host family</div></div>
     <div class="df">${changed ? `<button type="button" class="btn" data-act="resetTpl" data-id="${esc(id)}">Restore original</button>` : id && !std ? `<button type="button" class="btn" data-act="resetTpl" data-id="${esc(id)}">Delete</button>` : ""}<button class="btn pri">Save</button></div></form>`);
   $("#tform").onsubmit = e => submit(e, fd => { const k = id || "c" + uid().slice(0, 8); return db.update("settings", 1, { templates: { ...(S.settings.templates || {}), [k]: { name: fd.get("name").trim(), gu: fd.get("gu"), en: fd.get("en"), ...(std ? {} : { custom: true }) } } }); });
 }
@@ -820,7 +829,7 @@ function totals() {
   return { cost: sum("cost") + other, paid: sum("paid") + other, bal: sum("bal"), other, budget: +S.settings.budget || 0 };
 }
 function vMoney() {
-  if (S.needUpdate) { $("#main").innerHTML = `<section class="panel"><h2>Expenses</h2><div class="note">Database update required. Run supabase-update-4.sql in Supabase, then reload this page.</div></section>`; return; }
+  if (S.needUpdate) { $("#main").innerHTML = `<section class="panel"><h2>Expenses</h2><div class="note">Database update required. Run supabase-update-5.sql in Supabase, then reload this page.</div></section>`; return; }
   const t = totals(), L = liveV().sort((a, b) => (a.service || "").localeCompare(b.service || "") || a.name.localeCompare(b.name)), O = liveE().filter(e => !e.vendor_id).sort((a, b) => (b.paid_on || "").localeCompare(a.paid_on || ""));
   const up = L.map(v => ({ v, d: due(v) })).filter(x => x.d.bal && x.v.due_date).sort((a, b) => a.v.due_date.localeCompare(b.v.due_date)), cat = new Map();
   for (const v of L) cat.set(v.service || "Other", (cat.get(v.service || "Other") || 0) + due(v).cost); for (const e of O) cat.set(e.category || "Other", (cat.get(e.category || "Other") || 0) + +e.amount);
@@ -889,10 +898,11 @@ function fnForm(id) {
     <label class="f">Function name<input name="name" required value="${esc(f.name)}"></label>
     <div class="two"><label class="f">Date<input name="event_date" type="date" value="${esc(f.event_date)}"></label><label class="f">Time<input name="event_time" placeholder="7:00 PM" value="${esc(f.event_time)}"></label></div>
     <label class="f">Venue<input name="venue" value="${esc(f.venue)}"></label>
-    <label class="f">Function name in Gujarati<input name="name_gu" lang="gu" value="${esc(f.name_gu || (f.name ? fnGu(f) : ""))}" placeholder="શુભ લગ્ન"></label><label class="f">Venue in Gujarati<input name="venue_gu" lang="gu" value="${esc(f.venue_gu)}"></label></div>
+    <label class="f">Function name in Gujarati<input name="name_gu" lang="gu" value="${esc(f.name_gu || (f.name ? fnGu(f) : ""))}" placeholder="શુભ લગ્ન"></label><label class="f">Venue in Gujarati<input name="venue_gu" lang="gu" value="${esc(f.venue_gu)}"></label>
+    <label class="f">Google Maps link<input name="map_url" type="url" value="${esc(f.map_url)}" placeholder="https://maps.app.goo.gl/…"></label></div>
     <div class="df">${id ? `<button type="button" class="btn" data-act="delFn" data-id="${id}">Delete</button>` : ""}<button class="btn pri">Save</button></div></form>`);
   $("#fform").onsubmit = e => submit(e, async fd => {
-    const row = { name: fd.get("name").trim(), event_date: fd.get("event_date") || null, event_time: fd.get("event_time").trim(), venue: fd.get("venue").trim(), name_gu: fd.get("name_gu").trim(), venue_gu: fd.get("venue_gu").trim() };
+    const row = { name: fd.get("name").trim(), event_date: fd.get("event_date") || null, event_time: fd.get("event_time").trim(), venue: fd.get("venue").trim(), name_gu: fd.get("name_gu").trim(), venue_gu: fd.get("venue_gu").trim(), map_url: fd.get("map_url").trim() };
     id ? await db.update("functions", id, row) : await db.insert("functions", { ...row, sort: Math.max(0, ...S.functions.map(x => x.sort)) + 1 });
   });
 }
@@ -1017,7 +1027,7 @@ function useSheet(i) {
   for (let c = 0; c < width; c++) { const a = cell(top, c), b = two ? cell(sub, c) : ""; if (a) last = a; cols.push([a || (b ? last : ""), b].filter(Boolean).join(" ")); }
   const take = (key, test) => { const c = cols.findIndex((x, k) => x && !used.has(k) && test(x)); map[key] = c < 0 ? "" : c; if (c >= 0) used.add(c); };
   const ACTUAL = /actual|confirm|final|coming|attend|aav/i, words = f => f.name.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 3 && !/^(event|ceremony|function|wedding)$/.test(w));
-  const hit = f => x => { const l = x.toLowerCase(); const pl = t => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\b(event|function)\b/g, "").trim(); return !!pl(f.name) && pl(x).includes(pl(f.name)) || words(f).some(w => l.includes(w)) || /wedding|marriage/i.test(f.name) && !/pre/i.test(f.name) && /wedding|marriage|marraige|merrage|lagna|lagan/.test(l) && !/pre/.test(l); };
+  const hit = f => x => { const l = x.toLowerCase().replace(/\bgr(uh|iha|ih|uha|aha)\b/g, "grah"); const pl = t => t.toLowerCase().replace(/\bgr(ah|uh|iha|ih|uha|aha)\b/g, "grah").replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\b(event|function)\b/g, "").trim(); return !!pl(f.name) && pl(x).includes(pl(f.name)) || words(f).some(w => l.includes(w)) || /wedding|marriage/i.test(f.name) && !/pre/i.test(f.name) && /wedding|marriage|marraige|merrage|lagna|lagan/.test(l) && !/pre/.test(l); };
   for (const f of S.functions) { take("a_" + f.id, x => ACTUAL.test(x) && hit(f)(x)); take("y_" + f.id, x => /yes\s*\/?\s*(or)?\s*no|\by\s*\/\s*n\b/i.test(x) && hit(f)(x)); take("n_" + f.id, x => !ACTUAL.test(x) && hit(f)(x)); }
   for (const k of ["serial_no", "name_gu", "sent", "rsvp", "hotel", "category", "mobile", "relation", "family", "name", "place", "note"]) take(k, x => GUESS[k].test(x));
   Object.assign(IMP, { sheet: i, cols, data, map, dup: false });
@@ -1126,7 +1136,7 @@ const A = {
   wa(b) { sendView(b.dataset.id); }, lang(b) { const id = SEND.id; sendView(id, { lang: b.dataset.v }); return saveGuest(id, { lang: b.dataset.v }); },
   async waGo(b) {
     const g = S.guests.find(x => x.id === b.dataset.id), text = $("#stext").value, gu = $("#sgu")?.value.trim();
-    window.open(`https://wa.me/${g.mobile}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+    window.open(waLink(g.mobile, text), "_blank", "noopener");
     if (gu && gu !== g.name_gu) await saveGuest(g.id, { name_gu: gu }).catch(fail); return markInvited(g);
   },
   cstyle(b) { sendView(SEND.id, { style: b.dataset.v }); }, cdown() { if (cardFile) download(cardFile, cardFile.name); },
@@ -1137,11 +1147,12 @@ const A = {
       try { await navigator.share(!iOS && navigator.canShare(all) ? all : { files: [f] }); } catch (e) { if (e.name === "AbortError") return; throw e; }
     } else {
       let copied = true; try { await navigator.clipboard.write([new ClipboardItem({ "image/png": f })]); } catch (e) { console.error(e); copied = false; download(f, f.name); }
-      window.open(`https://wa.me/${g.mobile}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+      window.open(waLink(g.mobile, text), "_blank", "noopener");
       toast(copied ? "Card copied. Press Ctrl + V in the chat." : "The card was downloaded. Attach it in the chat.");
     }
     return markInvited(g);
   },
+  async copyMsg() { await navigator.clipboard.writeText($("#stext").value); toast("Message copied"); },
   editTpl(b) { tplForm(b.dataset.id); }, names() { namesView(); },
   async resetTpl(b) { if (await ask("Remove your changes to this message? A message you created will be deleted.", "Continue")) { const t = { ...S.settings.templates }; delete t[b.dataset.id]; await db.update("settings", 1, { templates: t }); await refresh(); $("#dlg").close(); } },
   editV(b) { vendorForm(b.dataset.id); }, openV(b) { vendorView(b.dataset.id); }, editE(b) { expenseForm(b.dataset.id); }, pay(b) { expenseForm(null, b.dataset.v); }, moneyCsv,

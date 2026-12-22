@@ -56,6 +56,9 @@ main.wrap{margin-top:-44px;position:relative;z-index:1}
 .come input{width:64px;text-align:center;padding-inline:4px}.come .btn{padding-inline:10px}
 .map{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:8px;align-items:center}.map label{font-size:14px;font-weight:600}
 .prev{border:1px solid var(--line);border-radius:10px;padding:0 10px}.prev td,.prev th{font-size:13.5px;padding:6px 8px;text-align:left}
+.fi{--c:var(--f0);border-top:1px solid var(--line);padding:8px 0;display:grid;gap:6px}
+.fi>label{display:flex;gap:10px;align-items:center;min-height:36px;font-weight:600;color:var(--c)}
+.fi .io{display:grid;grid-template-columns:auto 1fr;gap:12px}.fi .io>div,.fi .io>label{font-size:13.5px;font-weight:600}.fi .io input{margin-top:0}
 /* function tickets */
 .tickets{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:10px;margin-bottom:16px}
 .ticket{--c:var(--f0);display:flex;flex-direction:column;justify-content:flex-start;text-align:left;background:#fff;border:1px solid var(--line);border-radius:12px;padding:21px 11px 10px;min-width:0;box-shadow:0 3px 10px #5c0a221f;position:relative;overflow:hidden}
@@ -173,17 +176,51 @@ const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [..
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const uid = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
 const CATS = ["Family", "Maternal Relatives", "In-laws", "Community", "Friends", "Business / Work", "Neighbours", "Other"];
+const cats = () => { const m = new Map(CATS.map(c => [c.toLowerCase(), c])); for (const g of S.guests) if (g.category && !m.has(g.category.toLowerCase())) m.set(g.category.toLowerCase(), g.category); return [...m.values()]; };
+const HOTEL = [["yes", "Yes"], ["no", "No"]];
 const SIDES = ["Groom's side", "Bride's side"];
 const RS = { pending: "Awaiting reply", yes: "Attending", no: "Not attending" };
 const MAX_FILE = 15 * 1024 * 1024, TYPES = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 const S = { me: null, members: [], functions: [], guests: [], cards: [], settings: { title: "", message: "" }, log: [] };
-const V = { tab: "guests", fn: "", q: "", by: "", cat: "", status: "", sort: "serial", dim: "place", logBy: "", logLimit: 100, last: null };
+const V = { tab: "guests", fn: "", q: "", by: "", cat: "", status: "", sort: "serial", dim: "category", logBy: "", logLimit: 100, last: null };
 const fnColor = id => `--c:var(--f${Math.max(0, S.functions.findIndex(f => f.id === id)) % 6})`;
 const memberName = id => S.members.find(m => m.user_id === id)?.name || (id ? "Former member" : "Dashboard");
 const live = () => S.guests.filter(g => !g.deleted_at);
 const fnsOf = g => S.functions.filter(f => g.invites?.[f.id]);
-const cardsOf = g => S.cards.filter(c => c.function_ids.some(id => g.invites?.[id]));
+/* A card is sent only when the guest is invited to EVERY function on it.
+   When one card covers everything that another card covers, only the fuller card is sent. */
+function cardsFor(ids) {
+  const has = new Set(ids), known = c => c.function_ids.filter(id => S.functions.some(f => f.id === id));
+  const ok = S.cards.filter(c => c.function_ids.length && c.function_ids.every(id => has.has(id)) && known(c).length);
+  return ok.filter(c => !ok.some(o => o !== c && known(o).length > known(c).length && known(c).every(id => o.function_ids.includes(id))));
+}
+const cardsOf = g => cardsFor(fnsOf(g).map(f => f.id));
+const noCard = g => { const cs = cardsOf(g); return fnsOf(g).filter(f => !cs.some(c => c.function_ids.includes(f.id))); };
+/* Functions were added or removed after the invitation was sent */
+const stale = g => !!g.sent_at && Array.isArray(g.sent_functions) && fnsOf(g).map(f => f.id).sort().join() !== S.functions.map(f => f.id).filter(id => g.sent_functions.includes(id)).sort().join();
+const isSent = g => !!g.sent_at && !stale(g);
+
+/* ------------------------------ Duplicate check ------------------------------ */
+const TITLES = /^(mr|mrs|ms|dr|shri|shree|smt|kum|and|family|parivar|bhai|ben|ji)$/;
+const nameKey = n => n.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim().split(" ").map(w => w.length > 5 ? w.replace(/(bhai|ben)$/, "") : w).filter(w => w && !TITLES.test(w)).sort().join(" ");
+/* True when the two names differ by at most one letter */
+function nearName(a, b) {
+  if (a === b) return !!a; if (Math.min(a.length, b.length) < 7 || Math.abs(a.length - b.length) > 1 || /\d/.test(a + b)) return false;
+  let i = 0; while (i < a.length && a[i] === b[i]) i++;
+  let x = a.length - 1, y = b.length - 1; while (x >= i && y >= i && a[x] === b[y]) { x--; y--; }
+  return x - i < 1 && y - i < 1;
+}
+/* Same mobile = the same guest (blocked). Same or nearly the same name = possible duplicate (please check). */
+function findDup(g, list) {
+  const m = g.mobile && list.find(x => x.id !== g.id && x.mobile === g.mobile); if (m) return { type: "mobile", g: m };
+  const k = nameKey(g.name), n = k && list.find(x => x.id !== g.id && nearName(k, x._k ??= nameKey(x.name))); return n ? { type: "name", g: n } : null;
+}
+let dupSet = null;
+function duplicates() {
+  if (!dupSet) { dupSet = new Set(); const L = live().map(g => ({ id: g.id, name: g.name, mobile: g.mobile, _k: nameKey(g.name) })); for (const g of L) if (!dupSet.has(g.id)) { const d = findDup(g, L); if (d) { dupSet.add(g.id); dupSet.add(d.g.id); } } }
+  return dupSet;
+}
 const fmtDate = d => { if (!d) return ""; const [y, m, a] = d.split("-").map(Number); return new Date(y, m - 1, a).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }); };
 const fmtAt = t => new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
@@ -247,21 +284,24 @@ function demoStore() {
   D.settings = { id: 1, title: "Our Wedding", message: "Dear {name},\n\nWe are delighted to invite you to our wedding celebrations.\n\n{functions}\n\nInvitation:\n{links}\n\nWe look forward to celebrating with you." };
   D.log = []; D.cards = []; D.guests = [];
   const put = (action, t, r, changes = {}) => D.log.unshift({ id: ++n, at: now(), user_id: user, user_name: memberN(user), action, entity: t, entity_id: String(r.id), label: r.name || r.title || "", changes });
+  const chk = r => { const x = r.mobile && D.guests.find(y => y.id !== r.id && !y.deleted_at && y.mobile === r.mobile); if (x) throw new Error("DUPLICATE_MOBILE: " + x.name); };
   const memberN = id => D.members.find(m => m.user_id === id).name;
   const api = {
     async session() { return { id: user }; }, async signOut() { }, setUser(u) { user = u; },
     async load() { return structuredClone({ members: D.members, functions: D.functions, guests: D.guests.toSorted((a, b) => a.name.localeCompare(b.name)), cards: D.cards, settings: D.settings }); },
     async insert(t, row) {
       const r = { id: uid(), ...structuredClone(row) };
-      if (t === "guests") Object.assign(r, { created_by: user, created_at: now(), updated_by: user, updated_at: now() + ++n, sent_at: null, sent_by: null, deleted_at: null, serial_no: r.serial_no ?? Math.max(0, ...D.guests.map(x => x.serial_no)) + 1 });
+      if (t === "guests") chk(r);
+      if (t === "guests") Object.assign(r, { created_by: user, created_at: now(), updated_by: user, updated_at: now() + ++n, sent_at: r.sent_at ?? null, sent_by: r.sent_at ? user : null, sent_functions: r.sent_at ? Object.keys(r.invites) : null, deleted_at: null, rsvp: r.rsvp ?? false, hotel: r.hotel ?? "", serial_no: r.serial_no ?? Math.max(0, ...D.guests.map(x => x.serial_no)) + 1 });
       D[t].push(r); put("insert", t, r); return structuredClone(r);
     },
     async update(t, id, patch, seen) {
       const r = t === "settings" ? D.settings : D[t].find(x => x.id === id);
       if (!r || seen && r.updated_at !== seen) throw Object.assign(new Error("conflict"), { conflict: true });
       const ch = {}; for (const k in patch) if (JSON.stringify(r[k]) !== JSON.stringify(patch[k])) ch[k] = [r[k], patch[k]];
+      if (t === "guests" && ("mobile" in ch || "deleted_at" in ch && !patch.deleted_at)) chk({ ...r, ...patch });
       Object.assign(r, structuredClone(patch));
-      if (t === "guests") { r.updated_by = user; r.updated_at = now() + ++n; if ("sent_at" in ch) r.sent_by = r.sent_at ? user : null; }
+      if (t === "guests") { r.updated_by = user; r.updated_at = now() + ++n; if ("sent_at" in ch) { r.sent_by = r.sent_at ? user : null; r.sent_functions = r.sent_at ? Object.keys(r.invites) : null; } }
       if (Object.keys(ch).length) put("deleted_at" in ch ? (r.deleted_at ? "delete" : "restore") : "update", t, r, structuredClone(ch));
       return structuredClone(r);
     },
@@ -277,7 +317,7 @@ function demoStore() {
     const G = [["Demo Guest 1", "Surat", 0, 0, [2, 5, 5], 1], ["Demo Guest 2", "Rajkot", 1, 0, [4, 4, 4], 2], ["Demo Guest 3", "Ahmedabad", 5, 1, [0, 0, 2], 3], ["Demo Guest 4", "Vadodara", 4, 0, [0, 1, 1], 1], ["Demo Guest 5", "Surat", 3, 1, [0, 3, 3], 2], ["Demo Guest 6", "Bhavnagar", 6, 0, [0, 0, 4], 3]];
     for (const [i, [name, place, c, s, k, u]] of G.entries()) {
       user = "u" + u; const invites = {}; k.forEach((x, j) => { if (x) invites["f" + j] = i === 0 ? { n: x, r: "yes", a: x } : { n: x, r: "pending" }; });
-      await api.insert("guests", { name, place, mobile: "91000000000" + (i + 1), category: CATS[c], side: SIDES[s], invites, stay: i === 5 ? 4 : 0, note: "", relation: ["Uncle", "Aunt", "Colleague", "Friend", "Family friend", "Neighbour"][i], family: Math.max(...k) });
+      await api.insert("guests", { name, place, mobile: "91000000000" + (i + 1), category: CATS[c], side: SIDES[s], invites, rsvp: i === 0, hotel: i === 5 ? "yes" : "", note: "", relation: ["Uncle", "Aunt", "Colleague", "Friend", "Family friend", "Neighbour"][i], family: Math.max(...k) });
     }
     for (const [title, ids, col] of [["Wedding Invitation", ["f0", "f1"], "#8C1037"], ["Reception Invitation", ["f2"], "#4A3F9E"]]) {
       const c = document.createElement("canvas"); c.width = 600; c.height = 800; const x = c.getContext("2d");
@@ -293,11 +333,13 @@ function demoStore() {
 /* ------------------------------ UI helpers ------------------------------ */
 let db, DEMO = false, toastT;
 function toast(m) { const t = $("#toast"); t.textContent = m; try { t.hidePopover(); } catch { } try { t.showPopover(); } catch { } clearTimeout(toastT); toastT = setTimeout(() => { try { t.hidePopover(); } catch { } }, 3500); }
+const dupMsg = e => { const m = (e?.message || "").match(/DUPLICATE_MOBILE: ?(.*)/); return m && `This mobile number already belongs to ${m[1]}. The entry was not saved.`; };
 function fail(e) {
   console.error(e);
   if (e?.conflict) { toast("Someone else has just updated this entry. The latest details are now loaded. Please try again."); return refresh(); }
+  const dm = dupMsg(e); if (dm) return toast(dm);
   if (/JWT|session/i.test(e?.message || "")) { toast("Your session has expired. Please sign in again."); return; }
-  if (/serial_no|relation|family/.test(e?.message || "") && /column|schema/.test(e.message)) { toast("Database update required. Run supabase-update-1.sql in Supabase first."); return; }
+  if (/serial_no|relation|family|rsvp|hotel|sent_functions/.test(e?.message || "") && /column|schema/.test(e.message)) { toast("Database update required. Run supabase-update-3.sql in Supabase first."); return; }
   toast(navigator.onLine === false ? "You are offline. Changes were not saved." : "Something went wrong: " + (e?.message || "unknown error"));
 }
 function ask(msg, okText, danger) {
@@ -339,10 +381,10 @@ const coming = i => i.r === "yes" ? i.a ?? i.n : i.r === "no" ? 0 : null;
 function filtered() {
   const q = V.q.trim().toLowerCase(), qd = q.replace(/\D/g, "");
   return S.guests.filter(g => (V.status === "deleted" ? g.deleted_at : !g.deleted_at)
-    && (!V.fn || g.invites?.[V.fn]) && (!V.by || g.created_by === V.by) && (!V.cat || g.category === V.cat)
-    && (V.status !== "unsent" || !g.sent_at) && (V.status !== "sent" || g.sent_at) && (V.status !== "nomobile" || !g.mobile) && (V.status !== "nofn" || !fnsOf(g).length) && (V.status !== "noreply" || pend(g))
+    && (!V.fn || g.invites?.[V.fn]) && (!V.by || g.created_by === V.by) && (!V.cat || (g.category || "").toLowerCase() === V.cat.toLowerCase())
+    && (V.status !== "unsent" || !isSent(g)) && (V.status !== "sent" || isSent(g)) && (V.status !== "dup" || duplicates().has(g.id)) && (V.status !== "nocard" || noCard(g).length) && (V.status !== "nomobile" || !g.mobile) && (V.status !== "nofn" || !fnsOf(g).length) && (V.status !== "noreply" || !g.rsvp) && (V.status !== "rsvp" || g.rsvp) && (V.status !== "hotel" || g.hotel === "yes")
     && (!q || (g.name + " " + g.place + " " + g.note + " " + (g.relation || "")).toLowerCase().includes(q) || qd.length > 2 && g.mobile.includes(qd)))
-    .sort((a, b) => V.sort === "name" ? a.name.localeCompare(b.name) : (a.serial_no ?? 1e9) - (b.serial_no ?? 1e9) || a.name.localeCompare(b.name));
+    .sort((a, b) => V.status === "dup" ? nameKey(a.name).localeCompare(nameKey(b.name)) : V.sort === "name" ? a.name.localeCompare(b.name) : (a.serial_no ?? 1e9) - (b.serial_no ?? 1e9) || a.name.localeCompare(b.name));
 }
 function render() {
   document.title = appTitle() + " | Guest List"; document.body.dataset.tab = V.tab;
@@ -357,11 +399,11 @@ function tickets() {
 }
 function vGuests() {
   $("#main").innerHTML = tickets() + `
-  <input id="q" type="search" placeholder="Search by name, mobile, place or relation" aria-label="Search" value="${esc(V.q)}">
+  <input id="q" type="search" placeholder="Search by name or mobile" aria-label="Search" value="${esc(V.q)}">
   <div class="filters">
     <select id="fby" aria-label="Added by">${opts(S.members.map(m => [m.user_id, m.name]), V.by, "Added by: All")}</select>
-    <select id="fcat" aria-label="Group">${opts(CATS, V.cat, "All groups")}</select>
-    <select id="fst" aria-label="Status">${opts([["noreply", "Awaiting reply"], ["unsent", "Not sent"], ["sent", "Sent"], ["nomobile", "No mobile number"], ["nofn", "No function"], ["deleted", "Deleted"]], V.status, "All statuses")}</select>
+    <select id="fcat" aria-label="Category">${opts(cats(), V.cat, "All categories")}</select>
+    <select id="fst" aria-label="Status">${opts([["noreply", "RSVP not confirmed"], ["rsvp", "RSVP confirmed"], ["hotel", "Hotel required"], ["unsent", "Invitation not sent"], ["sent", "Invitation sent"], ["dup", "Possible duplicates"], ["nocard", "Invitation card missing"], ["nomobile", "No mobile number"], ["nofn", "No function"], ["deleted", "Deleted"]], V.status, "All statuses")}</select>
     <select id="fsort" aria-label="Sort by"><option value="serial">Sort: Serial no.</option><option value="name" ${V.sort === "name" ? "selected" : ""}>Sort: Name</option></select>
   </div>
   <div class="row meta" style="margin-bottom:6px"><span id="cnt" class="grow"></span><button class="btn txt" data-act="imp">Import Excel</button><button class="btn txt" data-act="csv">Download</button></div>
@@ -369,52 +411,61 @@ function vGuests() {
   drawList();
 }
 function drawList() {
+  dupSet = null;
   const L = filtered(); $("#cnt").textContent = `${L.length} ${L.length === 1 ? "entry" : "entries"}`;
   $("#list").innerHTML = L.map(g => `<li class="gr"><button class="g" data-act="open" data-id="${g.id}">
-    <span class="nm">${g.serial_no ? `<span class="meta">${g.serial_no}.</span> ` : ""}${esc(g.name)}</span><span class="st ${g.sent_at ? "ok" : ""}">${g.deleted_at ? "Deleted" : g.sent_at ? "✓ Sent" : "Not sent"}</span>
-    <span class="meta">${esc([g.relation, g.place, g.category, showPhone(g.mobile) || "No mobile number"].filter(Boolean).join(" · "))}</span><span class="meta">${esc(memberName(g.created_by))}</span>
+    <span class="nm">${g.serial_no ? `<span class="meta">${g.serial_no}.</span> ` : ""}${esc(g.name)}</span><span class="st ${isSent(g) ? "ok" : ""}">${g.deleted_at ? "Deleted" : stale(g) ? "Send again" : g.sent_at ? "✓ Sent" : "Not sent"}</span>
+    <span class="meta">${esc([g.category, g.relation, g.place, showPhone(g.mobile) || "No mobile number", g.rsvp ? "RSVP confirmed" : "", g.hotel === "yes" ? "Hotel" : ""].filter(Boolean).join(" · "))}</span><span class="meta">${esc(memberName(g.created_by))}</span>
     <span class="pills">${fnsOf(g).map(f => `<span class="pill ${g.invites[f.id].r}" style="${fnColor(f.id)}">${esc(f.name)} ${coming(g.invites[f.id]) ?? ""}${coming(g.invites[f.id]) === null ? "" : "/"}${g.invites[f.id].n}</span>`).join("") || `<span class="meta">No function selected</span>`}</span></button>${g.mobile && !g.deleted_at ? `<button class="wab" data-act="wa" data-id="${g.id}" aria-label="WhatsApp ${esc(g.name)}">WhatsApp</button>` : ""}</li>`).join("")
     || `<li class="empty">${S.guests.length ? "No guests match these filters." : "No guests yet. Select “+ Add guest” or “Import Excel” to begin."}</li>`;
 }
 function vSummary() {
   const L = live(), F = S.functions.map(f => [f, stats(f)]);
-  const dims = { place: ["Place", g => g.place.trim() || "Not specified"], category: ["Group", g => g.category || "Not specified"], side: ["Side", g => g.side || "Not specified"], relation: ["Relation", g => (g.relation || "").trim() || "Not specified"], by: ["Added by", g => memberName(g.created_by)] };
+  const dims = { category: ["Category", g => g.category || "Not specified"], place: ["Place", g => g.place.trim() || "Not specified"], side: ["Side", g => g.side || "Not specified"], relation: ["Relation", g => (g.relation || "").trim() || "Not specified"], by: ["Added by", g => memberName(g.created_by)] };
   const groups = new Map(); for (const g of L) { const raw = dims[V.dim][1](g), k = raw.toLowerCase(); if (!groups.has(k)) groups.set(k, [raw, []]); groups.get(k)[1].push(g); }
   const line = (label, k, c = "") => `<tr class="${c}"><td>${label}</td>${F.map(([, s]) => `<td>${s[k]}</td>`).join("")}</tr>`;
   $("#main").innerHTML = tickets() + `
   <section class="panel"><h2>Estimate by function</h2>
     <div class="scroll" style="margin-top:10px"><table><thead><tr><th></th>${F.map(([f]) => `<th>${esc(f.name)}</th>`).join("")}</tr></thead><tbody>
-    ${line("Guest entries", "guests")}${line("People invited", "total")}${line("Actual confirmed", "yes")}${line("Not coming", "no")}
+    ${line("Guest entries", "guests")}${line("People invited", "total")}${line("People coming", "yes")}${line("Not coming", "no")}
     
     ${line("Expected attendance", "est", "est")}</tbody></table></div>
-    <p class="meta" style="margin-bottom:0">Expected attendance is the number invited minus those not coming. Accommodation required: ${L.reduce((a, g) => a + g.stay, 0)}. Invitations not yet sent: ${L.filter(g => !g.sent_at).length}.</p></section>
+    <p class="meta" style="margin-bottom:0">Expected attendance is the number invited minus those not coming. </p>
+    <p style="margin-bottom:0">RSVP confirmed: <b>${L.filter(g => g.rsvp).length}</b> of ${L.length} guests<br>Invitation sent: <b>${L.filter(isSent).length}</b> of ${L.length} guests<br>Hotel required: <b>${L.filter(g => g.hotel === "yes").length}</b> guests, up to <b>${L.filter(g => g.hotel === "yes").reduce((a, g) => a + Math.max(0, ...fnsOf(g).map(f => coming(g.invites[f.id]) ?? g.invites[f.id].n)), 0)}</b> people</p></section>
   <section class="panel"><div class="row" style="margin-bottom:8px"><h2 class="grow" style="margin:0">Breakdown</h2><select id="dim" style="width:auto" aria-label="Breakdown by">${Object.entries(dims).map(([k, v]) => `<option value="${k}" ${k === V.dim ? "selected" : ""}>${v[0]}</option>`).join("")}</select></div>
     <div class="scroll"><table><thead><tr><th>${dims[V.dim][0]}</th><th>Entries</th>${S.functions.map(f => `<th>${esc(f.name)}</th>`).join("")}</tr></thead><tbody>
     ${[...groups.values()].sort((a, b) => b[1].length - a[1].length).map(([k, l]) => `<tr><td>${esc(k)}</td><td>${l.length}</td>${S.functions.map(f => `<td>${stats(f, l).total}</td>`).join("")}</tr>`).join("")}</tbody></table></div></section>`;
+}
+function coverage() {
+  const m = new Map(); for (const g of live()) { const F = fnsOf(g); if (F.length) { const k = F.map(f => f.id).join(); m.set(k, { F, n: (m.get(k)?.n || 0) + 1 }); } }
+  for (const f of S.functions) if (!m.has(f.id)) m.set(f.id, { F: [f], n: 0 });
+  return `<section class="panel"><h2>Who receives which card</h2><p class="meta" style="margin-top:0">Check this before sending invitations.</p>${[...m.values()].sort((a, b) => b.n - a.n).map(({ F, n }) => { const cs = cardsFor(F.map(f => f.id)), miss = F.filter(f => !cs.some(c => c.function_ids.includes(f.id))); return `<div class="item"><div><b>Invited to ${esc(F.map(f => f.name).join(" + "))}${F.length === 1 ? " only" : ""}</b><div class="meta">${n} ${n === 1 ? "guest" : "guests"}</div><div>${cs.length ? "Receives: " + esc(cs.map(c => c.title).join(", ")) : ""}</div>${miss.length ? `<div style="color:#8C1010;font-weight:600">No card for ${esc(miss.map(f => f.name).join(", "))}</div>` : ""}</div></div>`; }).join("")}</section>`;
 }
 function vSetup() {
   $("#main").innerHTML = `
   <section class="panel"><h2>Functions</h2>${S.functions.map(f => `<div class="item"><div><h3 style="${fnColor(f.id)};color:var(--c)">${esc(f.name)}</h3><div class="meta">${esc([fmtDate(f.event_date) || "Date not set", f.event_time, f.venue].filter(Boolean).join(" · "))}</div></div><button class="btn" data-act="editFn" data-id="${f.id}">Edit</button></div>`).join("")}
     <button class="btn" data-act="editFn">+ Add function</button></section>
-  <section class="panel"><h2>Invitation cards</h2><p class="meta" style="margin-top:0">PDF, JPG, PNG or WebP, up to 15 MB. One card can cover more than one function.</p>${S.cards.map(c => `<div class="item"><div><h3>${esc(c.title)}</h3><div class="meta">${esc(S.functions.filter(f => c.function_ids.includes(f.id)).map(f => f.name).join(", ") || "No function selected")} · <a href="${esc(db.url(c.path))}" target="_blank" rel="noopener">View file</a></div></div><button class="btn" data-act="editCard" data-id="${c.id}">Edit</button></div>`).join("")}
+  <section class="panel"><h2>Invitation cards</h2><p class="meta" style="margin-top:0">PDF, JPG, PNG or WebP, up to 15 MB. One card can cover more than one function. A card is sent only to guests who are invited to every function on it.</p>${S.cards.map(c => `<div class="item"><div><h3>${esc(c.title)}</h3><div class="meta">${esc(S.functions.filter(f => c.function_ids.includes(f.id)).map(f => f.name).join(", ") || "No function selected")} · <a href="${esc(db.url(c.path))}" target="_blank" rel="noopener">View file</a></div></div><button class="btn" data-act="editCard" data-id="${c.id}">Edit</button></div>`).join("")}
     <button class="btn" data-act="editCard">+ Upload card</button></section>
+  ${coverage()}
   <form class="panel" id="setForm"><h2>WhatsApp message</h2><div style="display:grid;gap:12px">
     <label class="f">Title shown in the app<input name="title" value="${esc(appTitle())}"></label>
     <label class="f">Message<textarea name="message" rows="10">${esc(S.settings.message)}</textarea></label>
     <div class="meta">{name} = guest name, {functions} = functions the guest is invited to, {links} = invitation card links</div><button class="btn pri">Save message</button></div></form>`;
 }
-const FIELD = { name: "Name", mobile: "Mobile", place: "Place", side: "Side", category: "Group", relation: "Relation", family: "Family members", serial_no: "Serial no.", jain: "Jain meals", stay: "Accommodation", note: "Notes", event_date: "Date", event_time: "Time", venue: "Venue", title: "Title", message: "Message", function_ids: "Functions", path: "File", sort: "Order" };
+const FIELD = { name: "Name", mobile: "Mobile", place: "Place", side: "Side", category: "Category", relation: "Relation", family: "Total", serial_no: "Sr. no.", rsvp: "RSVP confirmed", hotel: "Hotel required", note: "Remarks", event_date: "Date", event_time: "Time", venue: "Venue", title: "Title", message: "Message", function_ids: "Functions", path: "File", sort: "Order" };
 const fnName = id => S.functions.find(f => f.id === id)?.name || "Deleted function";
 function describe(l) {
   const out = [];
   for (const [k, [a, b]] of Object.entries(l.changes || {})) {
-    if (k === "deleted_at" || k === "file_name" || k === "mime") continue;
+    if (k === "deleted_at" || k === "sent_functions" || k === "file_name" || k === "mime") continue;
     if (k === "sent_at") out.push(b ? "Marked as sent" : "Marked as not sent");
     else if (k === "invites") for (const id of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) {
       const x = a?.[id], y = b?.[id]; if (JSON.stringify(x) === JSON.stringify(y)) continue;
       const t = v => v ? `${v.n} ${v.n === 1 ? "person" : "people"}, ${v.r === "yes" ? "actual " + (v.a ?? v.n) : RS[v.r] || ""}` : "not invited"; out.push(`${fnName(id)}: ${t(x)} → ${t(y)}`);
     } else if (k === "function_ids") out.push("Functions: " + (b || []).map(fnName).join(", "));
     else if (k === "message" || k === "path") out.push(FIELD[k] + " updated");
+    else if (k === "rsvp") out.push(b ? "RSVP confirmed" : "RSVP marked as not confirmed");
     else out.push(`${FIELD[k] || k}: ${a === "" || a == null ? "blank" : a} → ${b === "" || b == null ? "blank" : b}`);
   }
   return out;
@@ -431,38 +482,45 @@ async function vLog() {
 
 /* ------------------------------ Guest form ------------------------------ */
 function guestForm(id, saved) {
-  const g = S.guests.find(x => x.id === id), base = g || { name: "", mobile: "", place: saved?.place || "", side: saved?.side || "", category: saved?.category || "", invites: Object.fromEntries(Object.entries(saved?.invites || {}).map(([k, v]) => [k, { n: v.n, r: "pending" }])), stay: 0, note: "", relation: saved?.relation || "", family: 0 };
+  const g = S.guests.find(x => x.id === id), base = g || { name: "", mobile: "", place: saved?.place || "", side: saved?.side || "", category: saved?.category || "", invites: Object.fromEntries(Object.entries(saved?.invites || {}).map(([k, v]) => [k, { n: v.n, r: "pending" }])), note: "", relation: saved?.relation || "", family: 0, rsvp: false, hotel: "", sent_at: null, serial_no: null };
   const places = [...new Set(live().map(x => x.place).filter(Boolean))].sort(), rels = [...new Set(live().map(x => x.relation).filter(Boolean))].sort(), def = Math.max(1, ...Object.values(base.invites).map(i => i.n));
   const d = openDlg(`<form id="gform" novalidate>${head(g ? "Edit guest" : "Add guest")}<div class="db">
-    ${saved ? `<div class="note">${esc(saved.name)} has been saved. Place, group, side and functions are carried over from the previous entry.</div>` : ""}
+    ${saved ? `<div class="note">${esc(saved.name)} has been saved. Category and functions are carried over from the previous entry.</div>` : ""}
     <label class="f">Guest name<input name="name" value="${esc(base.name)}" autocomplete="off" required></label>
     <div><label class="f">Mobile no.<input name="mobile" type="tel" value="${esc(g && g.mobile ? (g.mobile.startsWith("91") && g.mobile.length === 12 ? g.mobile.slice(2) : "+" + g.mobile) : "")}" autocomplete="off" placeholder="10 digits, or +1… for international"></label>
       ${"contacts" in navigator && "ContactsManager" in window ? `<button type="button" class="btn txt" data-act="pick">Choose from phone contacts</button>` : ""}</div>
-    <label class="f">Place (city / town)<input name="place" list="places" value="${esc(base.place)}" autocomplete="off"></label><datalist id="places">${places.map(p => `<option value="${esc(p)}">`).join("")}</datalist>
-    <div class="two"><label class="f">Relation / relative of<input name="relation" list="rels" value="${esc(base.relation)}" autocomplete="off"></label><label class="f">Total family members<input name="family" type="number" inputmode="numeric" min="0" max="999" value="${base.family || ""}"></label></div><datalist id="rels">${rels.map(p => `<option value="${esc(p)}">`).join("")}</datalist>
-    <div class="two"><label class="f">Group<select name="category">${opts(CATS, base.category, "Select")}</select></label><label class="f">Side<select name="side">${opts(SIDES, base.side, "Select")}</select></label></div>
-    <div><h3>Invited functions</h3><div class="meta">Enter the number of people invited to each function</div>
-      ${S.functions.map(f => { const i = base.invites[f.id]; return `<div class="fn" style="${fnColor(f.id)}"><label><input type="checkbox" data-fn="${f.id}" ${i ? "checked" : ""}><span>${esc(f.name)}</span></label><span class="step"><button type="button" data-act="dec" aria-label="${esc(f.name)} decrease people">−</button><input type="number" inputmode="numeric" min="1" max="999" data-n="${f.id}" value="${i ? i.n : def}" aria-label="${esc(f.name)} number of people"><button type="button" data-act="inc" aria-label="${esc(f.name)} increase people">+</button></span></div>`; }).join("")}</div>
-    <label class="f">Accommodation (people)<input name="stay" type="number" inputmode="numeric" min="0" value="${base.stay}"></label>
-    <label class="f">Notes<input name="note" value="${esc(base.note)}" autocomplete="off"></label>
+    <div class="two"><label class="f">Category<input name="category" list="cats" value="${esc(base.category)}" autocomplete="off" placeholder="Family"></label><label class="f">Total (family)<input name="family" type="number" inputmode="numeric" min="0" max="999" value="${base.family || ""}"></label></div><datalist id="cats">${cats().map(p => `<option value="${esc(p)}">`).join("")}</datalist>
+    <div><h3>Functions</h3><div class="meta">Leave “Coming” blank until the guest replies. Enter 0 if nobody is coming.</div>
+      ${S.functions.map(f => { const i = base.invites[f.id]; return `<div class="fi" style="${fnColor(f.id)}"><label><input type="checkbox" data-fn="${f.id}" ${i ? "checked" : ""}><span>${esc(f.name)}</span></label><div class="io"><div>Invited<span class="step"><button type="button" data-act="dec" aria-label="${esc(f.name)} decrease invited">−</button><input type="number" inputmode="numeric" min="1" max="999" data-n="${f.id}" value="${i ? i.n : def}" aria-label="${esc(f.name)} invited"><button type="button" data-act="inc" aria-label="${esc(f.name)} increase invited">+</button></span></div><label>Coming<input type="number" inputmode="numeric" min="0" max="999" data-a="${f.id}" value="${i ? coming(i) ?? "" : ""}"></label></div></div>`; }).join("")}</div>
+    <div class="two"><label class="f">Invitation sent<select name="sent"><option value="">No</option><option value="1" ${base.sent_at ? "selected" : ""}>Yes</option></select></label><label class="f">RSVP confirmed<select name="rsvp"><option value="">No</option><option value="1" ${base.rsvp ? "selected" : ""}>Yes</option></select></label></div>
+    <label class="f">Hotel required<select name="hotel">${opts(HOTEL, base.hotel, "Not decided")}</select></label>
+    <label class="f">Other remarks<input name="note" value="${esc(base.note)}" autocomplete="off"></label>
+    <details><summary>More details (optional)</summary><div style="display:grid;gap:14px;margin-top:10px"><div class="two"><label class="f">Sr. no.<input name="serial_no" type="number" inputmode="numeric" min="1" max="999999" value="${base.serial_no ?? ""}" placeholder="Automatic"></label><label class="f">Side<select name="side">${opts(SIDES, base.side, "Select")}</select></label></div>
+    <div class="two"><label class="f">Place<input name="place" list="places" value="${esc(base.place)}" autocomplete="off"></label><label class="f">Relation<input name="relation" list="rels" value="${esc(base.relation)}" autocomplete="off"></label></div></div></details>
+    <datalist id="places">${places.map(p => `<option value="${esc(p)}">`).join("")}</datalist><datalist id="rels">${rels.map(p => `<option value="${esc(p)}">`).join("")}</datalist>
     <div id="gerr" role="alert"></div></div>
     <div class="df">${g ? "" : `<button class="btn" value="next">Save and add another</button>`}<button class="btn pri" value="done">Save</button></div></form>`);
   const form = $("#gform", d); let accepted = "";
   const lastN = { v: def };
-  form.addEventListener("input", e => { if (e.target.dataset.n) { lastN.v = +e.target.value || 1; $(`[data-fn="${e.target.dataset.n}"]`, form).checked = true; } });
+  form.addEventListener("input", e => { if (e.target.dataset.a && e.target.value !== "") $(`[data-fn="${e.target.dataset.a}"]`, form).checked = true; if (e.target.dataset.n) { lastN.v = +e.target.value || 1; $(`[data-fn="${e.target.dataset.n}"]`, form).checked = true; } });
   form.elements.family.addEventListener("input", e => { const v = Math.min(999, +e.target.value || 0); if (!v) return; lastN.v = v; for (const f of S.functions) if (!$(`[data-fn="${f.id}"]`, form).checked) $(`[data-n="${f.id}"]`, form).value = v; });
   form.addEventListener("change", e => { if (e.target.dataset.fn && e.target.checked) $(`[data-n="${e.target.dataset.fn}"]`, form).value = lastN.v; });
   if (!g) form.elements.name.focus();
   form.onsubmit = async e => {
     e.preventDefault(); const fd = new FormData(form), get = k => String(fd.get(k) || "").trim(), mode = e.submitter?.value, box = $("#gerr", form);
     const show = m => { box.innerHTML = `<div class="err">${esc(m)}</div>`; box.scrollIntoView({ block: "nearest" }); };
-    const row = { name: get("name"), mobile: phone(get("mobile")), place: get("place"), side: get("side"), category: get("category"), stay: Math.max(0, parseInt(get("stay")) || 0), note: get("note"), relation: get("relation"), family: Math.min(999, Math.max(0, parseInt(get("family")) || 0)), invites: {} };
+    const row = { name: get("name"), mobile: phone(get("mobile")), place: get("place"), side: get("side"), category: get("category"), note: get("note"), rsvp: !!get("rsvp"), hotel: get("hotel"), sent_at: get("sent") ? g?.sent_at || new Date().toISOString() : null, relation: get("relation"), family: Math.min(999, Math.max(0, parseInt(get("family")) || 0)), invites: {} };
+    if (parseInt(get("serial_no")) > 0) row.serial_no = Math.min(999999, parseInt(get("serial_no")));
+    row.category = cats().find(c => c.toLowerCase() === row.category.toLowerCase()) || row.category;
     if (!row.name) return show("Enter the guest name.");
     if (row.mobile && !phoneOk(row.mobile)) return show("Enter a valid mobile number: 10 digits for India, or + and the country code for international numbers.");
-    for (const f of S.functions) if ($(`[data-fn="${f.id}"]`, form).checked) { const o = g?.invites[f.id], n = Math.min(999, Math.max(1, parseInt($(`[data-n="${f.id}"]`, form).value) || 1)); row.invites[f.id] = { ...(o || { r: "pending" }), n }; if (o?.r === "yes") row.invites[f.id].a = Math.min(o.a ?? o.n, n); }
-    const key = row.mobile + "|" + row.name.toLowerCase() + "|" + row.place.toLowerCase();
-    const dup = live().find(x => x.id !== id && (row.mobile && x.mobile === row.mobile || x.name.trim().toLowerCase() === row.name.toLowerCase() && x.place.trim().toLowerCase() === row.place.toLowerCase()));
-    if (dup && accepted !== key) { accepted = key; return show(`Possible duplicate: ${dup.name}, ${dup.place || "no place"}, added by ${memberName(dup.created_by)}. If this is a different guest, select Save again.`); }
+    for (const f of S.functions) if ($(`[data-fn="${f.id}"]`, form).checked) {
+      const n = Math.min(999, Math.max(1, parseInt($(`[data-n="${f.id}"]`, form).value) || 1)), v = $(`[data-a="${f.id}"]`, form).value.trim(), a = v === "" ? (row.rsvp ? n : null) : Math.min(999, Math.max(0, parseInt(v) || 0));
+      row.invites[f.id] = a === null ? { n, r: "pending" } : a === 0 ? { n, r: "no" } : { n, r: "yes", a };
+    }
+    const dup = findDup({ ...row, id }, live()), key = row.name + "|" + row.mobile;
+    if (dup?.type === "mobile") return show(`Duplicate entry: this mobile number already belongs to ${dup.g.name}${dup.g.serial_no ? " (Sr. no. " + dup.g.serial_no + ")" : ""}, added by ${memberName(dup.g.created_by)}. Edit that entry instead.`);
+    if (dup && accepted !== key && !(g && nameKey(g.name) === nameKey(row.name))) { accepted = key; return show(`Possible duplicate: ${dup.g.name}${dup.g.serial_no ? " (Sr. no. " + dup.g.serial_no + ")" : ""}, ${showPhone(dup.g.mobile) || "no mobile number"}, added by ${memberName(dup.g.created_by)}. Only if this is a different guest, select Save again.`); }
     const bs = $$(".df button", form); bs.forEach(b => b.disabled = true);
     try {
       const r = g ? await db.update("guests", id, row, g.updated_at) : await db.insert("guests", row);
@@ -471,6 +529,7 @@ function guestForm(id, saved) {
     } catch (err) {
       bs.forEach(b => b.disabled = false);
       if (err.conflict) { await refresh().catch(() => { }); show("Someone else updated this guest while you were editing. Close this form, open the guest again and re-enter your changes."); }
+      else if (dupMsg(err)) show(dupMsg(err));
       else { fail(err); show("Changes were not saved. Check your connection and select Save again."); }
     }
   };
@@ -491,19 +550,22 @@ function messageFor(g, cards) {
 async function guestView(id, keep) {
   const top = keep ? $("#dlg").scrollTop : 0;
   const g = S.guests.find(x => x.id === id); if (!g) return toast("Guest not found.");
-  const cs = cardsOf(g), missing = fnsOf(g).filter(f => !cs.some(c => c.function_ids.includes(f.id)));
+  const cs = cardsOf(g), missing = noCard(g);
   const d = openDlg(`${head(g.name)}<div class="db" data-guest="${g.id}">
     ${g.deleted_at ? `<div class="err">This guest has been deleted.</div><button class="btn pri" data-act="restore" data-id="${g.id}">Restore guest</button>` : ""}
-    <div>${g.mobile ? `<div class="row"><a class="btn" href="tel:+${g.mobile}">Call ${esc(showPhone(g.mobile))}</a><a class="btn" href="https://wa.me/${g.mobile}" target="_blank" rel="noopener">WhatsApp chat</a></div>` : "No mobile number"}<div class="meta">${esc([g.serial_no ? "No. " + g.serial_no : "", g.relation, g.place, g.category, g.side, g.family ? g.family + " in family" : ""].filter(Boolean).join(" · "))}</div>
-    <div class="meta">${esc([g.stay ? "Accommodation for " + g.stay : "", g.note].filter(Boolean).join(" · "))}</div></div>
+    <div>${g.mobile ? `<div class="row"><a class="btn" href="tel:+${g.mobile}">Call ${esc(showPhone(g.mobile))}</a><a class="btn" href="https://wa.me/${g.mobile}" target="_blank" rel="noopener">WhatsApp chat</a></div>` : "No mobile number"}<div class="meta">${esc([g.serial_no ? "Sr. no. " + g.serial_no : "", g.category, g.family ? "Total " + g.family : "", g.relation, g.place, g.side].filter(Boolean).join(" · "))}</div>
+    <div class="meta">${esc(g.note ? "Remarks: " + g.note : "")}</div></div>
     ${g.deleted_at ? "" : `<div><h3>Actual number coming</h3><div class="meta">Update after speaking with the guest. Leave blank while awaiting a reply.</div>${fnsOf(g).map(f => `<div class="come" style="${fnColor(f.id)}"><label class="t" for="a${f.id}">${esc(f.name)}<br><span class="meta">Invited ${g.invites[f.id].n}</span></label><span class="c"><button class="btn" data-act="all" data-f="${f.id}" aria-label="${esc(f.name)}: all coming">All</button><button class="btn" data-act="none" data-f="${f.id}" aria-label="${esc(f.name)}: none coming">None</button><input id="a${f.id}" data-come="${f.id}" type="number" inputmode="numeric" min="0" max="999" placeholder="?" value="${coming(g.invites[f.id]) ?? ""}"></span></div>`).join("") || `<div class="note">No function selected. Select “Edit” to choose functions.</div>`}</div>
+    <div class="two"><label class="f">RSVP confirmed<select data-rsvp><option value="">No</option><option value="1" ${g.rsvp ? "selected" : ""}>Yes</option></select></label><label class="f">Hotel required<select data-hotel>${opts(HOTEL, g.hotel, "Not decided")}</select></label></div>
     <div class="share"><h3>Send invitation on WhatsApp</h3>
+      <div class="meta">For: <b>${esc(fnsOf(g).map(f => f.name).join(", ") || "no function selected")}</b></div>
       ${cs.map(c => `<label class="ck"><input type="checkbox" data-card="${c.id}" checked><span class="grow">${esc(c.title)}</span><a href="${esc(db.url(c.path))}" target="_blank" rel="noopener">View</a></label>`).join("")}
-      ${missing.length ? `<div class="note">${esc(missing.map(f => f.name).join(", "))}: invitation card not uploaded yet.</div>` : ""}
+      ${missing.length ? `<div class="err">No suitable card for ${esc(missing.map(f => f.name).join(", "))}. Upload a card that covers only the functions this guest is invited to.</div>` : ""}
+      ${stale(g) ? `<div class="note">The invited functions changed after the invitation was sent. Please send it again.</div>` : ""}
       <button class="btn wa" data-act="wa" data-id="${g.id}" ${g.mobile && fnsOf(g).length ? "" : "disabled"}>${cs.length ? "Open chat with card link" : "Open chat with invitation message"}</button>
       <button class="btn" id="fileBtn" data-act="file" data-id="${g.id}" ${cs.length ? "disabled" : "hidden"}>Preparing file…</button>
       ${cs.length ? `<div class="meta">“Open chat” goes directly to this guest. If you send the file instead, you will need to select the guest in WhatsApp.</div>` : ""}
-      <label class="ck"><input type="checkbox" data-sent ${g.sent_at ? "checked" : ""}><span>Invitation sent${g.sent_at ? ` (${esc(memberName(g.sent_by))}, ${esc(fmtAt(g.sent_at))})` : ""}</span></label></div>`}
+      <label class="ck"><input type="checkbox" data-sent ${isSent(g) ? "checked" : ""}><span>Invitation sent${g.sent_at ? ` (${esc(memberName(g.sent_by))}, ${esc(fmtAt(g.sent_at))})` : ""}</span></label></div>`}
     <div class="meta">Added by <b>${esc(memberName(g.created_by))}</b>, ${esc(fmtAt(g.created_at))}. Last updated by <b>${esc(memberName(g.updated_by))}</b></div>
     <details><summary>Guest history</summary><ul class="list" id="ghist" style="margin-top:8px"></ul></details></div>
     ${g.deleted_at ? "" : `<div class="df"><button class="btn" data-act="del" data-id="${g.id}">Delete</button><button class="btn pri" data-act="edit" data-id="${g.id}">Edit</button></div>`}`);
@@ -516,6 +578,8 @@ async function guestView(id, keep) {
 }
 const canShareFiles = () => { try { return !!navigator.canShare?.({ files: [new File(["x"], "x.png", { type: "image/png" })] }); } catch { return false; } };
 const chosen = g => { const on = new Set($$("[data-card]:checked").map(x => x.dataset.card)); return cardsOf(g).filter(c => on.has(c.id)); };
+/* RSVP confirmed without a number means that everyone invited is coming */
+const fillComing = inv => Object.fromEntries(Object.entries(inv).map(([k, i]) => [k, (i.r || "pending") === "pending" ? { ...i, r: "yes", a: i.n } : i]));
 let queue = Promise.resolve();
 /* Saves run one after another so that quick taps do not conflict */
 function saveGuest(id, patch) {
@@ -523,11 +587,11 @@ function saveGuest(id, patch) {
   const p = queue.then(run); queue = p.catch(() => { }); return p;
 }
 async function setComing(id, f, val) {
-  try { await saveGuest(id, g => { const { a, ...i } = g.invites[f]; const n = val === "all" ? i.n : val; return { invites: { ...g.invites, [f]: n === null ? { ...i, r: "pending" } : n === 0 ? { ...i, r: "no" } : { ...i, r: "yes", a: n } } }; }); toast("Changes saved"); }
+  try { await saveGuest(id, g => { const { a, ...i } = g.invites[f]; const n = val === "all" ? i.n : val; const invites = { ...g.invites, [f]: n === null ? { ...i, r: "pending" } : n === 0 ? { ...i, r: "no" } : { ...i, r: "yes", a: n } }; return { invites, rsvp: S.functions.every(x => !invites[x.id] || invites[x.id].r !== "pending") }; }); toast("Changes saved"); }
   finally { if ($(`#dlg[open] [data-guest="${id}"]`)) guestView(id, true); }
 }
 async function askSent(g) {
-  if (g.sent_at || !fnsOf(g).length) return;
+  if (isSent(g) || !fnsOf(g).length) return;
   if (await ask(`Was the invitation sent to ${g.name}?`, "Yes, sent")) { await saveGuest(g.id, { sent_at: new Date().toISOString() }); if ($("#dlg").open) guestView(g.id, true); }
 }
 
@@ -549,7 +613,7 @@ function cardForm(id) {
   openDlg(`<form id="cform">${head(id ? "Edit card" : "Upload card")}<div class="db">
     <label class="f">Card name<input name="title" required placeholder="Wedding Invitation" value="${esc(c.title)}"></label>
     <label class="f">${id ? "Replacement file (optional)" : "File (PDF, JPG, PNG or WebP)"}<input name="file" type="file" accept="${Object.keys(TYPES).join(",")}" ${id ? "" : "required"}></label>
-    <div><h3>Functions covered by this card</h3>${S.functions.map(f => `<label class="ck"><input type="checkbox" name="fn" value="${f.id}" ${c.function_ids.includes(f.id) ? "checked" : ""}>${esc(f.name)}</label>`).join("")}</div>
+    <div><h3>Functions covered by this card</h3><div class="meta">Select every function printed on the card. Guests who are not invited to all of them will not receive it.</div>${S.functions.map(f => `<label class="ck"><input type="checkbox" name="fn" value="${f.id}" ${c.function_ids.includes(f.id) ? "checked" : ""}>${esc(f.name)}</label>`).join("")}</div>
     <div class="err" id="cerr" role="alert" hidden></div></div>
     <div class="df">${id ? `<button type="button" class="btn" data-act="delCard" data-id="${id}">Delete</button>` : ""}<button class="btn pri">Save</button></div></form>`);
   $("#cform").onsubmit = e => {
@@ -570,9 +634,10 @@ async function submit(e, fn) {
   try { await fn(fd); await refresh(); $("#dlg").close(); toast("Changes saved"); } catch (x) { fail(x); } finally { b.forEach(x => x.disabled = false); }
 }
 function csv() {
-  const q = v => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
-  const rows = [["Serial no.", "Name", "Mobile", "Relation", "Family members", "Place", "Group", "Side", ...S.functions.flatMap(f => [f.name + " - People", f.name + " - Actual", f.name + " - Reply"]), "Accommodation", "Invitation", "Notes", "Added by", "Added on"],
-  ...filtered().map(g => [g.serial_no, g.name, showPhone(g.mobile), g.relation, g.family, g.place, g.category, g.side, ...S.functions.flatMap(f => { const i = g.invites[f.id]; return i ? [i.n, coming(i) ?? "", RS[i.r]] : ["", "", ""]; }), g.stay, g.sent_at ? "Sent" : "Not sent", g.note, memberName(g.created_by), fmtAt(g.created_at)])];
+  const q = v => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s) && !/^\+\d+$/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
+  const yn = v => v ? "YES" : "NO";
+  const rows = [["Sr. No.", "Guest Name", "Mobile No.", "Category", "Total", ...S.functions.flatMap(f => [f.name + " Invited", f.name + " Coming"]), "Invitation Sent", "RSVP Confirmed", "Hotel Required", "Remarks", "Place", "Relation", "Side", "Added By", "Added On"],
+  ...filtered().map(g => [g.serial_no, g.name, showPhone(g.mobile), g.category, g.family || "", ...S.functions.flatMap(f => { const i = g.invites[f.id]; return i ? [i.n, coming(i) ?? ""] : ["", ""]; }), yn(isSent(g)), yn(g.rsvp), (g.hotel || "").toUpperCase(), g.note, g.place, g.relation, g.side, memberName(g.created_by), fmtAt(g.created_at)])];
   download(new Blob(["\ufeff" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv" }), "Guest list.csv");
 }
 function download(b, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
@@ -630,10 +695,11 @@ function readCsv(t) {
 const cell = (r, c) => c === "" || c == null ? "" : String(r?.[c] ?? "").replace(/\s+/g, " ").trim();
 const colName = i => { let s = ""; for (i++; i; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; };
 const GUESS = {
-  serial_no: /^(s\.?\s*(r\.?|l\.?)?\s*\.?\s*(no|n)\.?|sr\.?|serial.*|no\.?|#|index)$/i, mobile: /mob|phone|contact|whats|number|cell/i, family: /family|total.*(mem|person|people)|(mem|person|people).*total|^members?$|^total$/i,
-  relation: /relat|relet|rilat|\bof whom|reference|\bref\b/i, name: /name|guest|naam/i, place: /place|city|village|town|address|gaam|gam\b/i, note: /note|remark|comment/i
+  serial_no: /^(s\.?\s*(r\.?|l\.?)?\s*\.?\s*(no|n)\.?|sr\.?|serial.*|no\.?|#|index)$/i, mobile: /mob|phone|contact|whats|number|cell/i, family: /^(?!.*name).*family|total.*(mem|person|people)|(mem|person|people).*total|^members?$|^total$/i,
+  relation: /relat|relet|rilat|\bof whom|reference|\bref\b/i, name: /name|guest|naam/i, place: /place|city|village|town|address|gaam|gam\b/i, note: /note|remark|comment/i,
+  category: /categ|group|\btype\b/i, sent: /(invit|card|kankotri).*sent|^sent$/i, rsvp: /rsvp|r\.s\.v\.p/i, hotel: /hotel|accom|\broom|\bstay/i
 };
-const FIELDS = [["serial_no", "Serial no."], ["name", "Guest name (required)"], ["mobile", "Mobile no."], ["relation", "Relation / relative of"], ["family", "Total family members"], ["place", "Place"], ["note", "Notes"]];
+const FIELDS = [["serial_no", "Sr. no."], ["name", "Guest name (required)"], ["mobile", "Mobile no."], ["category", "Category"], ["family", "Total (family)"], ["sent", "Invitation sent"], ["rsvp", "RSVP confirmed"], ["hotel", "Hotel required"], ["note", "Remarks"], ["place", "Place"], ["relation", "Relation"]];
 function importPick(err) {
   openDlg(`${head("Import Excel")}<div class="db"><div>Choose your guest list. You can check the columns before anything is added.</div>
     <label class="f">Excel file (.xlsx) or CSV<input id="ifile" type="file" accept=".xlsx,.xlsm,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
@@ -659,9 +725,9 @@ function useSheet(i) {
   for (let c = 0; c < width; c++) { const a = cell(top, c), b = two ? cell(sub, c) : ""; if (a) last = a; cols.push([a || (b ? last : ""), b].filter(Boolean).join(" ")); }
   const take = (key, test) => { const c = cols.findIndex((x, k) => x && !used.has(k) && test(x)); map[key] = c < 0 ? "" : c; if (c >= 0) used.add(c); };
   const ACTUAL = /actual|confirm|final|coming|attend|aav/i, words = f => f.name.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 3 && !/^(event|ceremony|function|wedding)$/.test(w));
-  const hit = f => x => { const l = x.toLowerCase(); const pl = t => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\b(event|function)\b/g, "").trim(); return !!pl(f.name) && pl(x).includes(pl(f.name)) || words(f).some(w => l.includes(w)) || /wedding/i.test(f.name) && !/pre/i.test(f.name) && /wedding|marriage|marraige|merrage|lagna|lagan/.test(l) && !/pre/.test(l); };
-  for (const f of S.functions) { take("a_" + f.id, x => ACTUAL.test(x) && hit(f)(x)); take("n_" + f.id, x => !ACTUAL.test(x) && hit(f)(x)); }
-  for (const k of ["serial_no", "mobile", "relation", "family", "name", "place", "note"]) take(k, x => GUESS[k].test(x));
+  const hit = f => x => { const l = x.toLowerCase(); const pl = t => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\b(event|function)\b/g, "").trim(); return !!pl(f.name) && pl(x).includes(pl(f.name)) || words(f).some(w => l.includes(w)) || /wedding|marriage/i.test(f.name) && !/pre/i.test(f.name) && /wedding|marriage|marraige|merrage|lagna|lagan/.test(l) && !/pre/.test(l); };
+  for (const f of S.functions) { take("a_" + f.id, x => ACTUAL.test(x) && hit(f)(x)); take("y_" + f.id, x => /yes\s*\/?\s*(or)?\s*no|\by\s*\/\s*n\b/i.test(x) && hit(f)(x)); take("n_" + f.id, x => !ACTUAL.test(x) && hit(f)(x)); }
+  for (const k of ["serial_no", "sent", "rsvp", "hotel", "category", "mobile", "relation", "family", "name", "place", "note"]) take(k, x => GUESS[k].test(x));
   Object.assign(IMP, { sheet: i, cols, data, map, dup: false });
 }
 function importMap() {
@@ -669,8 +735,8 @@ function importMap() {
   const d = openDlg(`${head("Match columns")}<div class="db"><div class="meta">${esc(IMP.file)}: ${IMP.data.length} rows found</div>
     ${IMP.sheets.length > 1 ? `<label class="f">Sheet<select id="isheet">${IMP.sheets.map((x, i) => `<option value="${i}" ${i === IMP.sheet ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}
     <div class="map">${FIELDS.map(([k, l]) => sel(k, l)).join("")}</div>
-    <div><h3>People per function</h3><div class="meta">Invited is the planned number. Actual is the number confirmed by phone.</div></div>
-    <div class="map">${S.functions.map(f => sel("n_" + f.id, f.name + ": Invited", `style="${fnColor(f.id)};color:var(--c)"`) + sel("a_" + f.id, f.name + ": Actual", `style="${fnColor(f.id)};color:var(--c)"`)).join("")}</div>
+    <div><h3>People per function</h3><div class="meta">Invited is the planned number. Coming is the number confirmed by the guest.</div></div>
+    <div class="map">${S.functions.map(f => (IMP.map["y_" + f.id] === "" ? "" : sel("y_" + f.id, f.name + ": Invited yes/no", `style="${fnColor(f.id)};color:var(--c)"`)) + sel("n_" + f.id, f.name + ": Invited", `style="${fnColor(f.id)};color:var(--c)"`) + sel("a_" + f.id, f.name + ": Coming", `style="${fnColor(f.id)};color:var(--c)"`)).join("")}</div>
     <div id="iun"></div></div><div class="df"><button class="btn" data-act="imp">Choose another file</button><button class="btn pri" data-act="impCheck">Check data</button></div>`);
   const un = () => { const u = new Set(Object.values(IMP.map)), l = IMP.cols.map((c, i) => c && !u.has(i) ? colName(i) + ": " + c : "").filter(Boolean); $("#iun").innerHTML = l.length ? `<div class="note">These columns will not be imported: ${esc(l.join(", "))}. If any of them is a function, select it above.</div>` : ""; };
   un(); d.onchange = e => { const k = e.target.dataset.map; if (k) { IMP.map[k] = e.target.value === "" ? "" : +e.target.value; un(); } else if (e.target.id === "isheet") { useSheet(+e.target.value); importMap(); } };
@@ -683,49 +749,61 @@ function people(v, fam) {
   const plus = t.match(/^(\d+)\s*\+\s*(\d+)$/); if (plus) return Math.min(999, +plus[1] + +plus[2]);
   const m = t.match(/^(\d+)(\.0+)?\s*(p|per|persons?|people|members?|nos?)?\.?$/); return m && +m[1] <= 999 ? +m[1] : NaN;
 }
+/* true, false for blank or no, null when unclear */
+function yesNo(v) {
+  const t = v.toLowerCase(); if (!t || /^(no|n|not|nil|-|0|pending|x|✗|✘|false)\b|^[-✗✘]$/.test(t)) return false;
+  return /^(yes|y|✓|✔|done|sent|ok|confirm|require|need|true|[1-9])/.test(t) ? true : null;
+}
 function buildImport() {
   const M = IMP.map, out = [], warn = [], dups = []; let skipped = 0;
-  const byMobile = new Set(live().map(g => g.mobile).filter(Boolean)), nk = g => [g.name, g.relation || "", g.place].join("|").toLowerCase(), noMob = new Set(live().filter(g => !g.mobile).map(nk)), inFile = new Set();
+  const seen = live().map(g => ({ id: g.id, name: g.name, mobile: g.mobile, serial_no: g.serial_no, _k: nameKey(g.name) })), block = [];
   for (const r of IMP.data) {
     const name = cell(r, M.name).slice(0, 200);
     if (!name || /^(grand\s*)?(sub\s*)?total\b/i.test(name)) { if (!name && (cell(r, M.mobile) || cell(r, M.relation))) warn.push(`Row without a guest name skipped: ${[cell(r, M.serial_no), cell(r, M.mobile), cell(r, M.relation)].filter(Boolean).join(", ")}`); skipped++; continue; }
-    const fam0 = people(cell(r, M.family), 0), family = fam0 || 0, sn = parseInt(cell(r, M.serial_no)), notes = [cell(r, M.note)];
-    if (Number.isNaN(fam0)) { warn.push(`${name}: family members “${cell(r, M.family)}” is unclear and was saved in Notes`); notes.push("Family members: " + cell(r, M.family)); }
+    const fam0 = people(cell(r, M.family), 0), family = fam0 || 0, sn = parseInt(cell(r, M.serial_no)), notes = [cell(r, M.note)], cat = cell(r, M.category);
+    const flag = (k, label) => { const v = cell(r, M[k]), y = yesNo(v); if (y === null) { warn.push(`${name}: ${label} “${v}” is unclear and was saved in Remarks`); notes.push(`${label}: ${v}`); } else if (y && k === "hotel" && !/^(yes|y|✓|✔|required?|1)$/i.test(v)) notes.push("Hotel: " + v); return !!y; };
+    const sent = flag("sent", "Invitation sent"), rsvp = flag("rsvp", "RSVP confirmed"), hot = flag("hotel", "Hotel required"), hotel = hot ? "yes" : /^no?\b/i.test(cell(r, M.hotel)) ? "no" : "";
+    if (Number.isNaN(fam0)) { warn.push(`${name}: family members “${cell(r, M.family)}” is unclear and was saved in Remarks`); notes.push("Family members: " + cell(r, M.family)); }
     const rawM = cell(r, M.mobile); let mobile = "";
     if (rawM) {
       const parts = [rawM, ...rawM.split(/[\/,;&]|\bor\b/i)].map(x => x.trim()).filter(Boolean), good = parts.map(phone).find(phoneOk);
       mobile = good || ""; const extra = rawM.split(/[\/,;&]|\bor\b/i).map(x => x.trim()).filter(x => x && phone(x) !== good);
-      if (!good) { warn.push(`${name}: mobile “${rawM}” is not valid and was saved in Notes`); notes.push("Check mobile: " + rawM); }
+      if (!good) { warn.push(`${name}: mobile “${rawM}” is not valid and was saved in Remarks`); notes.push("Check mobile: " + rawM); }
       else if (extra.length && phone(rawM) !== good) notes.push("Other number: " + extra.join(", "));
     }
     const invites = {};
     for (const f of S.functions) {
-      const nv = cell(r, M["n_" + f.id]), av = cell(r, M["a_" + f.id]), n = people(nv, family), a = people(av, n || family);
-      if (Number.isNaN(n)) { warn.push(`${name}: ${f.name} “${nv}” is unclear and was saved in Notes`); notes.push(f.name + ": " + nv); }
-      if (Number.isNaN(a)) { warn.push(`${name}: ${f.name} actual “${av}” is unclear and was saved in Notes`); notes.push(f.name + " actual: " + av); }
+      const nv = cell(r, M["n_" + f.id]), av = cell(r, M["a_" + f.id]), yv = cell(r, M["y_" + f.id] ?? ""), y = yv ? yesNo(yv) : null; let n = people(nv, family), a = people(av, n || family);
+      if (y === false) { if (n > 0) warn.push(`${name}: ${f.name} is marked NO but has ${n} people. The guest was not invited to this function`); n = null; a = null; } else if (y && n === null) n = family || 1;
+      if (family && n > family) warn.push(`${name}: ${f.name} has ${n} invited, but the family total is ${family}`);
+      if (a === null && rsvp && n > 0) a = n;
+      if (Number.isNaN(n)) { warn.push(`${name}: ${f.name} “${nv}” is unclear and was saved in Remarks`); notes.push(f.name + ": " + nv); }
+      if (Number.isNaN(a)) { warn.push(`${name}: ${f.name} actual “${av}” is unclear and was saved in Remarks`); notes.push(f.name + " actual: " + av); }
       if (n || a) invites[f.id] = a > 0 ? { n: n || a, r: "yes", a } : a === 0 ? { n, r: "no" } : { n, r: "pending" };
     }
-    const g = { id: uid(), serial_no: sn > 0 && sn < 1e6 ? sn : null, name, mobile, relation: cell(r, M.relation), family, place: cell(r, M.place), side: "", category: "", stay: 0, note: notes.filter(Boolean).join("; "), invites };
-    const key = mobile && name.toLowerCase() + "|" + mobile, dup = mobile && byMobile.has(mobile) || !mobile && noMob.has(nk(g)) || key && inFile.has(key);
-    if (key) inFile.add(key); if (dup) dups.push(g); else out.push(g);
+    const g = { id: uid(), serial_no: sn > 0 && sn < 1e6 ? sn : null, name, mobile, relation: cell(r, M.relation), family, place: cell(r, M.place), side: "", category: cats().find(c => c.toLowerCase() === cat.toLowerCase()) || cat, rsvp, hotel, sent_at: sent ? new Date().toISOString() : null, note: notes.filter(Boolean).join("; "), invites };
+    const d = findDup(g, seen);
+    if (d) (d.type === "mobile" ? block : dups).push({ g, with: `${d.g.name}, ${showPhone(d.g.mobile) || "no mobile"} (${d.g.file ? "same Excel file" : "already in the list"}${d.g.serial_no ? ", Sr. no. " + d.g.serial_no : ""})` }); else out.push(g);
+    if (d?.type !== "mobile") seen.push({ id: g.id, name, mobile, serial_no: g.serial_no, file: true, _k: nameKey(name) });
   }
-  return { out, dups, warn, skipped };
+  return { out, dups, block, warn, skipped };
 }
 function importCheck() {
   if (IMP.map.name === "") return toast("Select the guest name column.");
   const c = Object.values(IMP.map).filter(x => x !== ""); if (new Set(c).size !== c.length) return toast("The same column is selected twice.");
-  IMP.res = buildImport(); drawCheck();
+  IMP.res = buildImport(); IMP.keep = new Set(); drawCheck();
 }
-const importRows = () => IMP.dup ? [...IMP.res.out, ...IMP.res.dups] : IMP.res.out;
+const importRows = () => [...IMP.res.out, ...IMP.res.dups.filter(d => IMP.keep.has(d.g.id)).map(d => d.g)];
 function drawCheck() {
-  const { dups, warn, skipped } = IMP.res, rows = importRows(), li = (t, a) => a.length ? `<details><summary>${t}</summary><ul>${a.slice(0, 200).map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "";
+  const { dups, block, warn, skipped } = IMP.res, rows = importRows(), li = (t, a) => a.length ? `<details><summary>${t}</summary><ul>${a.slice(0, 200).map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "";
   const d = openDlg(`${head("Check before importing")}<div class="db"><div><b>${rows.length}</b> guests are ready to be added.${skipped ? ` ${skipped} blank or total rows will be skipped.` : ""}</div>
-    <div class="scroll prev"><table><thead><tr><th>Function</th><th>Entries</th><th>Invited</th><th>Actual</th></tr></thead><tbody>${S.functions.map(f => { const s = stats(f, rows); return `<tr><td>${esc(f.name)}</td><td>${s.guests}</td><td>${s.total}</td><td>${s.yes}</td></tr>`; }).join("")}</tbody></table></div><div class="meta">Compare these totals with your Excel file.</div>
-    <div class="scroll prev"><table><thead><tr><th>Name</th><th>Mobile</th><th>Relation</th><th>Family</th>${S.functions.map(f => `<th>${esc(f.name)}</th>`).join("")}</tr></thead><tbody>${rows.slice(0, 5).map(g => `<tr><td>${esc(g.name)}</td><td>${esc(showPhone(g.mobile))}</td><td>${esc(g.relation)}</td><td>${g.family || ""}</td>${S.functions.map(f => `<td>${g.invites[f.id]?.n ?? ""}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
-    ${dups.length ? `<div class="note">Possible duplicates: ${dups.length}. These guests appear to be in the list already.<label class="ck"><input type="checkbox" id="idup" ${IMP.dup ? "checked" : ""}>Add them anyway</label>${li("View these guests", dups.map(g => g.name + " " + showPhone(g.mobile)))}</div>` : ""}
+    <div class="scroll prev"><table><thead><tr><th>Function</th><th>Entries</th><th>Invited</th><th>Coming</th></tr></thead><tbody>${S.functions.map(f => { const s = stats(f, rows); return `<tr><td>${esc(f.name)}</td><td>${s.guests}</td><td>${s.total}</td><td>${s.yes}</td></tr>`; }).join("")}</tbody></table></div><div class="meta">Invitation sent: ${rows.filter(g => g.sent_at).length}. RSVP confirmed: ${rows.filter(g => g.rsvp).length}. Hotel required: ${rows.filter(g => g.hotel === "yes").length}. Compare these totals with your Excel file.</div>
+    <div class="scroll prev"><table><thead><tr><th>Name</th><th>Mobile</th><th>Category</th><th>Total</th>${S.functions.map(f => `<th>${esc(f.name)}</th>`).join("")}</tr></thead><tbody>${rows.slice(0, 5).map(g => `<tr><td>${esc(g.name)}</td><td>${esc(showPhone(g.mobile))}</td><td>${esc(g.category)}</td><td>${g.family || ""}</td>${S.functions.map(f => `<td>${g.invites[f.id]?.n ?? ""}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    ${block.length ? `<div class="err">Duplicates that will not be added: ${block.length} (same mobile number)${li("View details", block.map(d => `${d.g.name}, ${showPhone(d.g.mobile)} = ${d.with}`))}</div>` : ""}
+    ${dups.length ? `<div class="note"><b>Possible duplicates: ${dups.length} (same or very similar name)</b><br>These will not be added unless you select them.${dups.map(d => `<label class="ck"><input type="checkbox" data-keep="${d.g.id}" ${IMP.keep.has(d.g.id) ? "checked" : ""}><span>${esc(d.g.name)}, ${esc(showPhone(d.g.mobile) || "no mobile")}<br><span class="meta">Similar to ${esc(d.with)}</span></span></label>`).join("")}</div>` : ""}
     ${warn.length ? `<div class="note">Values needing attention: ${warn.length}${li("View details", warn)}</div>` : ""}</div>
     <div class="df"><button class="btn" data-act="impBack">Back</button><button class="btn pri" data-act="impGo" ${rows.length ? "" : "disabled"}>Add ${rows.length} guests</button></div>`);
-  d.onchange = e => { if (e.target.id === "idup") { IMP.dup = e.target.checked; drawCheck(); } };
+  d.onchange = e => { const k = e.target.dataset.keep; if (k) { e.target.checked ? IMP.keep.add(k) : IMP.keep.delete(k); const y = $("#dlg").scrollTop; drawCheck(); $("#dlg").scrollTop = y; } };
 }
 async function importRun() {
   const rows = importRows(), bs = $$("#dlg .df button"); bs.forEach(b => b.disabled = true); IMP.ids = []; let err;
@@ -753,7 +831,7 @@ const A = {
   async restore(b) { await saveGuest(b.dataset.id, { deleted_at: null }); guestView(b.dataset.id); },
   async delFn(b) { const f = S.functions.find(x => x.id === b.dataset.id), n = live().filter(g => g.invites?.[f.id]).length; if (await ask(`Delete the function “${f.name}”? It has ${n} guest ${n === 1 ? "entry" : "entries"}. This cannot be undone.`, "Delete")) { await db.remove("functions", f.id); if (V.fn === f.id) V.fn = ""; await refresh(); $("#dlg").close(); } },
   async delCard(b) { const c = S.cards.find(x => x.id === b.dataset.id); if (await ask(`Delete the card “${c.title}”? Links already sent to guests will stop working. This cannot be undone.`, "Delete")) { await db.remove("cards", c.id); await db.removeFile(c.path).catch(console.error); await refresh(); $("#dlg").close(); } },
-  wa(b) { const g = S.guests.find(x => x.id === b.dataset.id); window.open(`https://wa.me/${g.mobile}?text=${encodeURIComponent(messageFor(g, $("#dlg").open ? chosen(g) : cardsOf(g)))}`, "_blank", "noopener"); return askSent(g); },
+  wa(b) { const g = S.guests.find(x => x.id === b.dataset.id); if (!$("#dlg").open && (noCard(g).length || !fnsOf(g).length)) return guestView(g.id); window.open(`https://wa.me/${g.mobile}?text=${encodeURIComponent(messageFor(g, $("#dlg").open ? chosen(g) : cardsOf(g)))}`, "_blank", "noopener"); return askSent(g); },
   async file(b) {
     const g = S.guests.find(x => x.id === b.dataset.id), cs = chosen(g); if (!cs.length) return toast("Select at least one card.");
     const files = await Promise.all(cs.map(getFile));
@@ -775,9 +853,13 @@ document.addEventListener("change", async e => {
     else if (t.id === "dim") { V.dim = t.value; vSummary(); }
     else if (t.id === "lby") { V.logBy = t.value; vLog(); }
     else if (t.id === "demoUser") { db.setUser(t.value); S.me = { id: t.value }; render(); }
-    else if ("come" in t.dataset || "sent" in t.dataset) {
+    else if ("come" in t.dataset || "sent" in t.dataset || "rsvp" in t.dataset || "hotel" in t.dataset) {
       const id = t.closest("[data-guest]").dataset.guest;
       if ("come" in t.dataset) return await setComing(id, t.dataset.come, t.value.trim() === "" ? null : Math.min(999, Math.max(0, parseInt(t.value) || 0)));
+      if ("rsvp" in t.dataset || "hotel" in t.dataset) {
+        try { await saveGuest(id, g => "hotel" in t.dataset ? { hotel: t.value } : { rsvp: !!t.value, ...(t.value ? { invites: fillComing(g.invites) } : {}) }); toast("Changes saved"); } finally { guestView(id, true); }
+        return;
+      }
       try { await saveGuest(id, { sent_at: t.checked ? new Date().toISOString() : null }); toast("Changes saved"); }
       finally { guestView(id, true); }
     }

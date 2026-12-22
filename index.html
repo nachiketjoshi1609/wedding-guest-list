@@ -33,6 +33,14 @@ nav{position:fixed;inset:auto 0 0;background:#fff;border-top:1px solid var(--lin
 nav button{flex:1;border:0;background:none;padding:11px 4px 12px;font-size:14px;font-weight:600;color:var(--mute);border-top:3px solid transparent;margin-top:-1px}
 nav button[aria-current=page]{color:var(--kanku);border-top-color:var(--kanku)}
 main.wrap{margin-top:-44px}
+.list>li.gr{display:flex;align-items:center}.gr .g{flex:1;min-width:0}
+.wab{flex:none;margin-right:12px;min-height:44px;border:1px solid #0B6B3A;color:#0B6B3A;background:#fff;border-radius:10px;padding:0 10px;font-weight:600;font-size:14px}
+.wab:hover{background:#0B6B3A;color:#fff}
+.come{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.come .t{font-weight:600;color:var(--c);overflow-wrap:anywhere}.come .c{display:flex;gap:6px;align-items:center}
+.come input{width:64px;text-align:center;padding-inline:4px}.come .btn{padding-inline:10px}
+.map{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:8px;align-items:center}.map label{font-size:14px;font-weight:600}
+.prev{border:1px solid var(--line);border-radius:10px;padding:0 10px}.prev td,.prev th{font-size:13.5px;padding:6px 8px;text-align:left}
 /* function tickets */
 .tickets{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:10px;margin-bottom:16px}
 .ticket{--c:var(--f0);display:flex;flex-direction:column;justify-content:flex-start;text-align:left;background:#fff;border:1px solid var(--line);border-top:5px solid var(--c);border-radius:10px;padding:9px 11px 10px;min-width:0;box-shadow:0 2px 8px #6b0a2914}
@@ -54,7 +62,7 @@ textarea{resize:vertical}
 input[type=checkbox]{width:22px;height:22px;accent-color:var(--kanku);flex:none;margin:0}
 label.f{display:block;font-size:14px;font-weight:600}
 label.f>input,label.f>select,label.f>textarea{margin-top:3px;font-weight:400}
-.filters{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 12px}
+.filters{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:8px 0 12px}
 .filters select{padding-inline:8px;font-size:14px;min-width:0}
 .meta{color:var(--mute);font-size:14px}
 .list{list-style:none;margin:0;padding:0;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
@@ -106,7 +114,7 @@ dialog::backdrop{background:#2b1420a8}
 #login{max-width:400px;margin:-34px auto 0;padding:0 16px}
 #login form{display:grid;gap:12px}
 @media(max-width:480px){th,td{padding-inline:5px}}
-@media(min-width:760px){.tickets{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.ticket{padding:12px 16px}.ticket b{font-size:38px}.g{padding-inline:18px}}
+@media(min-width:760px){.filters{grid-template-columns:repeat(4,1fr)}.tickets{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.ticket{padding:12px 16px}.ticket b{font-size:38px}.g{padding-inline:18px}}
 </style>
 </head>
 <body>
@@ -143,7 +151,7 @@ const RS = { pending: "Awaiting reply", yes: "Attending", no: "Not attending" };
 const MAX_FILE = 15 * 1024 * 1024, TYPES = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 const S = { me: null, members: [], functions: [], guests: [], cards: [], settings: { title: "", message: "" }, log: [] };
-const V = { tab: "guests", fn: "", q: "", by: "", cat: "", status: "", dim: "place", pct: 100, logBy: "", logLimit: 100, last: null };
+const V = { tab: "guests", fn: "", q: "", by: "", cat: "", status: "", sort: "serial", dim: "place", pct: 100, logBy: "", logLimit: 100, last: null };
 const fnColor = id => `--c:var(--f${Math.max(0, S.functions.findIndex(f => f.id === id)) % 6})`;
 const memberName = id => S.members.find(m => m.user_id === id)?.name || (id ? "Former member" : "Dashboard");
 const live = () => S.guests.filter(g => !g.deleted_at);
@@ -186,6 +194,8 @@ function supaStore(cfg) {
       if (seen) q = q.eq("updated_at", seen);
       const d = ok(await q.select()); if (!d.length) throw Object.assign(new Error("conflict"), { conflict: true }); return d[0];
     },
+    async insertMany(rows) { ok(await sb.from("guests").insert(rows)); },
+    async trashMany(ids) { for (let i = 0; i < ids.length; i += 100) ok(await sb.from("guests").update({ deleted_at: new Date().toISOString() }).in("id", ids.slice(i, i + 100))); },
     async remove(t, id) { ok(await sb.from(t).delete().eq("id", id)); },
     async upload(file) { const p = uid() + "." + TYPES[file.type]; ok(await sb.storage.from("cards").upload(p, file, { contentType: file.type })); return p; },
     async removeFile(p) { ok(await sb.storage.from("cards").remove([p])); },
@@ -216,7 +226,7 @@ function demoStore() {
     async load() { return structuredClone({ members: D.members, functions: D.functions, guests: D.guests.toSorted((a, b) => a.name.localeCompare(b.name)), cards: D.cards, settings: D.settings }); },
     async insert(t, row) {
       const r = { id: uid(), ...structuredClone(row) };
-      if (t === "guests") Object.assign(r, { created_by: user, created_at: now(), updated_by: user, updated_at: now() + ++n, sent_at: null, sent_by: null, deleted_at: null });
+      if (t === "guests") Object.assign(r, { created_by: user, created_at: now(), updated_by: user, updated_at: now() + ++n, sent_at: null, sent_by: null, deleted_at: null, serial_no: r.serial_no ?? Math.max(0, ...D.guests.map(x => x.serial_no)) + 1 });
       D[t].push(r); put("insert", t, r); return structuredClone(r);
     },
     async update(t, id, patch, seen) {
@@ -228,6 +238,8 @@ function demoStore() {
       if (Object.keys(ch).length) put("deleted_at" in ch ? (r.deleted_at ? "delete" : "restore") : "update", t, r, structuredClone(ch));
       return structuredClone(r);
     },
+    async insertMany(rows) { for (const x of rows) await api.insert("guests", x); },
+    async trashMany(ids) { for (const id of ids) await api.update("guests", id, { deleted_at: now() }); },
     async remove(t, id) { const i = D[t].findIndex(x => x.id === id); put("delete", t, D[t][i]); D[t].splice(i, 1); },
     async upload(f) { const p = uid(); files[p] = URL.createObjectURL(f); return p; }, async removeFile() { },
     url: p => files[p],
@@ -237,8 +249,8 @@ function demoStore() {
   api.seed = async () => {
     const G = [["Demo Guest 1", "Surat", 0, 0, [2, 5, 5], 1], ["Demo Guest 2", "Rajkot", 1, 0, [4, 4, 4], 2], ["Demo Guest 3", "Ahmedabad", 5, 1, [0, 0, 2], 3], ["Demo Guest 4", "Vadodara", 4, 0, [0, 1, 1], 1], ["Demo Guest 5", "Surat", 3, 1, [0, 3, 3], 2], ["Demo Guest 6", "Bhavnagar", 6, 0, [0, 0, 4], 3]];
     for (const [i, [name, place, c, s, k, u]] of G.entries()) {
-      user = "u" + u; const invites = {}; k.forEach((x, j) => { if (x) invites["f" + j] = { n: x, r: i === 0 ? "yes" : "pending" }; });
-      await api.insert("guests", { name, place, mobile: "91000000000" + (i + 1), category: CATS[c], side: SIDES[s], invites, jain: i === 4 ? 2 : 0, stay: i === 5 ? 4 : 0, note: "" });
+      user = "u" + u; const invites = {}; k.forEach((x, j) => { if (x) invites["f" + j] = i === 0 ? { n: x, r: "yes", a: x } : { n: x, r: "pending" }; });
+      await api.insert("guests", { name, place, mobile: "91000000000" + (i + 1), category: CATS[c], side: SIDES[s], invites, jain: i === 4 ? 2 : 0, stay: i === 5 ? 4 : 0, note: "", relation: ["Uncle", "Aunt", "Colleague", "Friend", "Family friend", "Neighbour"][i], family: Math.max(...k) });
     }
     for (const [title, ids, col] of [["Wedding Invitation", ["f0", "f1"], "#8C1037"], ["Reception Invitation", ["f2"], "#4A3F9E"]]) {
       const c = document.createElement("canvas"); c.width = 600; c.height = 800; const x = c.getContext("2d");
@@ -258,6 +270,7 @@ function fail(e) {
   console.error(e);
   if (e?.conflict) { toast("Someone else has just updated this entry. The latest details are now loaded. Please try again."); return refresh(); }
   if (/JWT|session/i.test(e?.message || "")) { toast("Your session has expired. Please sign in again."); return; }
+  if (/serial_no|relation|family/.test(e?.message || "") && /column|schema/.test(e.message)) { toast("Database update required. Run supabase-update-1.sql in Supabase first."); return; }
   toast(navigator.onLine === false ? "You are offline. Changes were not saved." : "Something went wrong: " + (e?.message || "unknown error"));
 }
 function ask(msg, okText, danger) {
@@ -277,22 +290,25 @@ async function softRefresh() {
 }
 let rt; const refreshSoon = () => { clearTimeout(rt); rt = setTimeout(() => S.me && softRefresh().catch(console.error), 600); };
 const opts = (arr, sel, first) => `<option value="">${esc(first)}</option>` + arr.map(a => { const [v, t] = Array.isArray(a) ? a : [a, a]; return `<option value="${esc(v)}" ${v === sel ? "selected" : ""}>${esc(t)}</option>`; }).join("");
-function openDlg(html) { const d = $("#dlg"); d.innerHTML = html; if (!d.open) d.showModal(); d.scrollTop = 0; return d; }
+function openDlg(html) { const d = $("#dlg"); d.onchange = null; d.innerHTML = html; if (!d.open) d.showModal(); d.scrollTop = 0; return d; }
 const head = t => `<div class="dh"><h2>${esc(t)}</h2><button type="button" class="btn txt" data-act="close">Close</button></div>`;
 
 function stats(f, list = live()) {
   const s = { guests: 0, total: 0, yes: 0, no: 0, pending: 0 };
-  for (const g of list) { const i = g.invites?.[f.id]; if (i) { s.guests++; s.total += i.n; s[i.r || "pending"] += i.n; } }
+  for (const g of list) { const i = g.invites?.[f.id]; if (i) { s.guests++; s.total += i.n; if (i.r === "yes") { const a = i.a ?? i.n; s.yes += a; s.no += Math.max(0, i.n - a); } else s[i.r || "pending"] += i.n; } }
   s.est = s.yes + Math.round(s.pending * V.pct / 100); return s;
 }
 
+const pend = g => fnsOf(g).some(f => (g.invites[f.id].r || "pending") === "pending");
+const coming = i => i.r === "yes" ? i.a ?? i.n : i.r === "no" ? 0 : null;
 /* ------------------------------ Screens ------------------------------ */
 function filtered() {
   const q = V.q.trim().toLowerCase(), qd = q.replace(/\D/g, "");
   return S.guests.filter(g => (V.status === "deleted" ? g.deleted_at : !g.deleted_at)
     && (!V.fn || g.invites?.[V.fn]) && (!V.by || g.created_by === V.by) && (!V.cat || g.category === V.cat)
-    && (V.status !== "unsent" || !g.sent_at) && (V.status !== "sent" || g.sent_at) && (V.status !== "nomobile" || !g.mobile) && (V.status !== "nofn" || !fnsOf(g).length)
-    && (!q || (g.name + " " + g.place + " " + g.note).toLowerCase().includes(q) || qd.length > 2 && g.mobile.includes(qd)));
+    && (V.status !== "unsent" || !g.sent_at) && (V.status !== "sent" || g.sent_at) && (V.status !== "nomobile" || !g.mobile) && (V.status !== "nofn" || !fnsOf(g).length) && (V.status !== "noreply" || pend(g))
+    && (!q || (g.name + " " + g.place + " " + g.note + " " + (g.relation || "")).toLowerCase().includes(q) || qd.length > 2 && g.mobile.includes(qd)))
+    .sort((a, b) => V.sort === "name" ? a.name.localeCompare(b.name) : (a.serial_no ?? 1e9) - (b.serial_no ?? 1e9) || a.name.localeCompare(b.name));
 }
 function render() {
   document.title = (S.settings.title || "Wedding") + " | Guest List";
@@ -307,35 +323,36 @@ function tickets() {
 }
 function vGuests() {
   $("#main").innerHTML = tickets() + `
-  <input id="q" type="search" placeholder="Search by name, mobile or place" aria-label="Search" value="${esc(V.q)}">
+  <input id="q" type="search" placeholder="Search by name, mobile, place or relation" aria-label="Search" value="${esc(V.q)}">
   <div class="filters">
     <select id="fby" aria-label="Added by">${opts(S.members.map(m => [m.user_id, m.name]), V.by, "Added by: All")}</select>
     <select id="fcat" aria-label="Group">${opts(CATS, V.cat, "All groups")}</select>
-    <select id="fst" aria-label="Status">${opts([["unsent", "Not sent"], ["sent", "Sent"], ["nomobile", "No mobile number"], ["nofn", "No function"], ["deleted", "Deleted"]], V.status, "All statuses")}</select>
+    <select id="fst" aria-label="Status">${opts([["noreply", "Awaiting reply"], ["unsent", "Not sent"], ["sent", "Sent"], ["nomobile", "No mobile number"], ["nofn", "No function"], ["deleted", "Deleted"]], V.status, "All statuses")}</select>
+    <select id="fsort" aria-label="Sort by"><option value="serial">Sort: Serial no.</option><option value="name" ${V.sort === "name" ? "selected" : ""}>Sort: Name</option></select>
   </div>
-  <div class="row meta" style="margin-bottom:6px"><span id="cnt" class="grow"></span><button class="btn txt" data-act="csv">Download for Excel (CSV)</button></div>
+  <div class="row meta" style="margin-bottom:6px"><span id="cnt" class="grow"></span><button class="btn txt" data-act="imp">Import Excel</button><button class="btn txt" data-act="csv">Download</button></div>
   <ul class="list" id="list"></ul><button class="btn pri fab" data-act="add">+ Add guest</button>`;
   drawList();
 }
 function drawList() {
   const L = filtered(); $("#cnt").textContent = `${L.length} ${L.length === 1 ? "entry" : "entries"}`;
-  $("#list").innerHTML = L.map(g => `<li><button class="g" data-act="open" data-id="${g.id}">
-    <span class="nm">${esc(g.name)}</span><span class="st ${g.sent_at ? "ok" : ""}">${g.deleted_at ? "Deleted" : g.sent_at ? "✓ Sent" : "Not sent"}</span>
-    <span class="meta">${esc([g.place, g.category, showPhone(g.mobile) || "No mobile number"].filter(Boolean).join(" · "))}</span><span class="meta">${esc(memberName(g.created_by))}</span>
-    <span class="pills">${fnsOf(g).map(f => `<span class="pill ${g.invites[f.id].r}" style="${fnColor(f.id)}">${esc(f.name)} ${g.invites[f.id].n}</span>`).join("") || `<span class="meta">No function selected</span>`}</span></button></li>`).join("")
-    || `<li class="empty">${S.guests.length ? "No guests match these filters." : "No guests yet. Select “+ Add guest” to begin."}</li>`;
+  $("#list").innerHTML = L.map(g => `<li class="gr"><button class="g" data-act="open" data-id="${g.id}">
+    <span class="nm">${g.serial_no ? `<span class="meta">${g.serial_no}.</span> ` : ""}${esc(g.name)}</span><span class="st ${g.sent_at ? "ok" : ""}">${g.deleted_at ? "Deleted" : g.sent_at ? "✓ Sent" : "Not sent"}</span>
+    <span class="meta">${esc([g.relation, g.place, g.category, showPhone(g.mobile) || "No mobile number"].filter(Boolean).join(" · "))}</span><span class="meta">${esc(memberName(g.created_by))}</span>
+    <span class="pills">${fnsOf(g).map(f => `<span class="pill ${g.invites[f.id].r}" style="${fnColor(f.id)}">${esc(f.name)} ${coming(g.invites[f.id]) ?? ""}${coming(g.invites[f.id]) === null ? "" : "/"}${g.invites[f.id].n}</span>`).join("") || `<span class="meta">No function selected</span>`}</span></button>${g.mobile && !g.deleted_at ? `<button class="wab" data-act="wa" data-id="${g.id}" aria-label="WhatsApp ${esc(g.name)}">WhatsApp</button>` : ""}</li>`).join("")
+    || `<li class="empty">${S.guests.length ? "No guests match these filters." : "No guests yet. Select “+ Add guest” or “Import Excel” to begin."}</li>`;
 }
 function vSummary() {
   const L = live(), F = S.functions.map(f => [f, stats(f)]);
-  const dims = { place: ["Place", g => g.place.trim() || "Not specified"], category: ["Group", g => g.category || "Not specified"], side: ["Side", g => g.side || "Not specified"], by: ["Added by", g => memberName(g.created_by)] };
+  const dims = { place: ["Place", g => g.place.trim() || "Not specified"], category: ["Group", g => g.category || "Not specified"], side: ["Side", g => g.side || "Not specified"], relation: ["Relation", g => (g.relation || "").trim() || "Not specified"], by: ["Added by", g => memberName(g.created_by)] };
   const groups = new Map(); for (const g of L) { const raw = dims[V.dim][1](g), k = raw.toLowerCase(); if (!groups.has(k)) groups.set(k, [raw, []]); groups.get(k)[1].push(g); }
   const line = (label, k, c = "") => `<tr class="${c}"><td>${label}</td>${F.map(([, s]) => `<td>${s[k]}</td>`).join("")}</tr>`;
   $("#main").innerHTML = tickets() + `
   <section class="panel"><h2>Estimate by function</h2>
     <label class="f" style="max-width:340px">Expected attendance among awaiting replies (%)<input id="pct" type="number" min="0" max="100" inputmode="numeric" value="${V.pct}"></label>
     <div class="scroll" style="margin-top:10px"><table><thead><tr><th></th>${F.map(([f]) => `<th>${esc(f.name)}</th>`).join("")}</tr></thead><tbody>
-    ${line("Guest entries", "guests")}${line("People invited", "total")}${line("Attending", "yes")}${line("Not attending", "no")}${line("Awaiting reply", "pending")}
-    <tr><td>Jain meals</td>${S.functions.map(f => `<td>${L.reduce((a, g) => { const i = g.invites?.[f.id]; return a + (i && i.r !== "no" ? Math.min(g.jain, i.n) : 0); }, 0)}</td>`).join("")}</tr>
+    ${line("Guest entries", "guests")}${line("People invited", "total")}${line("Actual confirmed", "yes")}${line("Not coming", "no")}${line("Awaiting reply", "pending")}
+    <tr><td>Jain meals</td>${S.functions.map(f => `<td>${L.reduce((a, g) => { const i = g.invites?.[f.id]; return a + (i && i.r !== "no" ? Math.min(g.jain, coming(i) ?? i.n) : 0); }, 0)}</td>`).join("")}</tr>
     ${line("Estimated attendance", "est", "est")}</tbody></table></div>
     <p class="meta" style="margin-bottom:0">Accommodation required: ${L.reduce((a, g) => a + g.stay, 0)}. Invitations not yet sent: ${L.filter(g => !g.sent_at).length}.</p></section>
   <section class="panel"><div class="row" style="margin-bottom:8px"><h2 class="grow" style="margin:0">Breakdown</h2><select id="dim" style="width:auto" aria-label="Breakdown by">${Object.entries(dims).map(([k, v]) => `<option value="${k}" ${k === V.dim ? "selected" : ""}>${v[0]}</option>`).join("")}</select></div>
@@ -353,7 +370,7 @@ function vSetup() {
     <label class="f">Message<textarea name="message" rows="10">${esc(S.settings.message)}</textarea></label>
     <div class="meta">{name} = guest name, {functions} = functions the guest is invited to, {links} = invitation card links</div><button class="btn pri">Save message</button></div></form>`;
 }
-const FIELD = { name: "Name", mobile: "Mobile", place: "Place", side: "Side", category: "Group", jain: "Jain meals", stay: "Accommodation", note: "Notes", event_date: "Date", event_time: "Time", venue: "Venue", title: "Title", message: "Message", function_ids: "Functions", path: "File", sort: "Order" };
+const FIELD = { name: "Name", mobile: "Mobile", place: "Place", side: "Side", category: "Group", relation: "Relation", family: "Family members", serial_no: "Serial no.", jain: "Jain meals", stay: "Accommodation", note: "Notes", event_date: "Date", event_time: "Time", venue: "Venue", title: "Title", message: "Message", function_ids: "Functions", path: "File", sort: "Order" };
 const fnName = id => S.functions.find(f => f.id === id)?.name || "Deleted function";
 function describe(l) {
   const out = [];
@@ -362,7 +379,7 @@ function describe(l) {
     if (k === "sent_at") out.push(b ? "Marked as sent" : "Marked as not sent");
     else if (k === "invites") for (const id of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) {
       const x = a?.[id], y = b?.[id]; if (JSON.stringify(x) === JSON.stringify(y)) continue;
-      const t = v => v ? `${v.n} ${v.n === 1 ? "person" : "people"}, ${RS[v.r] || ""}` : "not invited"; out.push(`${fnName(id)}: ${t(x)} → ${t(y)}`);
+      const t = v => v ? `${v.n} ${v.n === 1 ? "person" : "people"}, ${v.r === "yes" ? "actual " + (v.a ?? v.n) : RS[v.r] || ""}` : "not invited"; out.push(`${fnName(id)}: ${t(x)} → ${t(y)}`);
     } else if (k === "function_ids") out.push("Functions: " + (b || []).map(fnName).join(", "));
     else if (k === "message" || k === "path") out.push(FIELD[k] + " updated");
     else out.push(`${FIELD[k] || k}: ${a === "" || a == null ? "blank" : a} → ${b === "" || b == null ? "blank" : b}`);
@@ -381,14 +398,15 @@ async function vLog() {
 
 /* ------------------------------ Guest form ------------------------------ */
 function guestForm(id, saved) {
-  const g = S.guests.find(x => x.id === id), base = g || { name: "", mobile: "", place: saved?.place || "", side: saved?.side || "", category: saved?.category || "", invites: Object.fromEntries(Object.entries(saved?.invites || {}).map(([k, v]) => [k, { n: v.n, r: "pending" }])), jain: 0, stay: 0, note: "" };
-  const places = [...new Set(live().map(x => x.place).filter(Boolean))].sort(), def = Math.max(1, ...Object.values(base.invites).map(i => i.n));
+  const g = S.guests.find(x => x.id === id), base = g || { name: "", mobile: "", place: saved?.place || "", side: saved?.side || "", category: saved?.category || "", invites: Object.fromEntries(Object.entries(saved?.invites || {}).map(([k, v]) => [k, { n: v.n, r: "pending" }])), jain: 0, stay: 0, note: "", relation: saved?.relation || "", family: 0 };
+  const places = [...new Set(live().map(x => x.place).filter(Boolean))].sort(), rels = [...new Set(live().map(x => x.relation).filter(Boolean))].sort(), def = Math.max(1, ...Object.values(base.invites).map(i => i.n));
   const d = openDlg(`<form id="gform" novalidate>${head(g ? "Edit guest" : "Add guest")}<div class="db">
     ${saved ? `<div class="note">${esc(saved.name)} has been saved. Place, group, side and functions are carried over from the previous entry.</div>` : ""}
     <label class="f">Guest name<input name="name" value="${esc(base.name)}" autocomplete="off" required></label>
     <div><label class="f">Mobile no.<input name="mobile" type="tel" value="${esc(g && g.mobile ? (g.mobile.startsWith("91") && g.mobile.length === 12 ? g.mobile.slice(2) : "+" + g.mobile) : "")}" autocomplete="off" placeholder="10 digits, or +1… for international"></label>
       ${"contacts" in navigator && "ContactsManager" in window ? `<button type="button" class="btn txt" data-act="pick">Choose from phone contacts</button>` : ""}</div>
     <label class="f">Place (city / town)<input name="place" list="places" value="${esc(base.place)}" autocomplete="off"></label><datalist id="places">${places.map(p => `<option value="${esc(p)}">`).join("")}</datalist>
+    <div class="two"><label class="f">Relation / relative of<input name="relation" list="rels" value="${esc(base.relation)}" autocomplete="off"></label><label class="f">Total family members<input name="family" type="number" inputmode="numeric" min="0" max="999" value="${base.family || ""}"></label></div><datalist id="rels">${rels.map(p => `<option value="${esc(p)}">`).join("")}</datalist>
     <div class="two"><label class="f">Group<select name="category">${opts(CATS, base.category, "Select")}</select></label><label class="f">Side<select name="side">${opts(SIDES, base.side, "Select")}</select></label></div>
     <div><h3>Invited functions</h3><div class="meta">Enter the number of people invited to each function</div>
       ${S.functions.map(f => { const i = base.invites[f.id]; return `<div class="fn" style="${fnColor(f.id)}"><label><input type="checkbox" data-fn="${f.id}" ${i ? "checked" : ""}><span>${esc(f.name)}</span></label><span class="step"><button type="button" data-act="dec" aria-label="${esc(f.name)} decrease people">−</button><input type="number" inputmode="numeric" min="1" max="999" data-n="${f.id}" value="${i ? i.n : def}" aria-label="${esc(f.name)} number of people"><button type="button" data-act="inc" aria-label="${esc(f.name)} increase people">+</button></span></div>`; }).join("")}</div>
@@ -399,15 +417,16 @@ function guestForm(id, saved) {
   const form = $("#gform", d); let accepted = "";
   const lastN = { v: def };
   form.addEventListener("input", e => { if (e.target.dataset.n) { lastN.v = +e.target.value || 1; $(`[data-fn="${e.target.dataset.n}"]`, form).checked = true; } });
+  form.elements.family.addEventListener("input", e => { const v = Math.min(999, +e.target.value || 0); if (!v) return; lastN.v = v; for (const f of S.functions) if (!$(`[data-fn="${f.id}"]`, form).checked) $(`[data-n="${f.id}"]`, form).value = v; });
   form.addEventListener("change", e => { if (e.target.dataset.fn && e.target.checked) $(`[data-n="${e.target.dataset.fn}"]`, form).value = lastN.v; });
   if (!g) form.elements.name.focus();
   form.onsubmit = async e => {
     e.preventDefault(); const fd = new FormData(form), get = k => String(fd.get(k) || "").trim(), mode = e.submitter?.value, box = $("#gerr", form);
     const show = m => { box.innerHTML = `<div class="err">${esc(m)}</div>`; box.scrollIntoView({ block: "nearest" }); };
-    const row = { name: get("name"), mobile: phone(get("mobile")), place: get("place"), side: get("side"), category: get("category"), jain: Math.max(0, parseInt(get("jain")) || 0), stay: Math.max(0, parseInt(get("stay")) || 0), note: get("note"), invites: {} };
+    const row = { name: get("name"), mobile: phone(get("mobile")), place: get("place"), side: get("side"), category: get("category"), jain: Math.max(0, parseInt(get("jain")) || 0), stay: Math.max(0, parseInt(get("stay")) || 0), note: get("note"), relation: get("relation"), family: Math.min(999, Math.max(0, parseInt(get("family")) || 0)), invites: {} };
     if (!row.name) return show("Enter the guest name.");
     if (row.mobile && !phoneOk(row.mobile)) return show("Enter a valid mobile number: 10 digits for India, or + and the country code for international numbers.");
-    for (const f of S.functions) if ($(`[data-fn="${f.id}"]`, form).checked) row.invites[f.id] = { n: Math.min(999, Math.max(1, parseInt($(`[data-n="${f.id}"]`, form).value) || 1)), r: g?.invites[f.id]?.r || "pending" };
+    for (const f of S.functions) if ($(`[data-fn="${f.id}"]`, form).checked) { const o = g?.invites[f.id], n = Math.min(999, Math.max(1, parseInt($(`[data-n="${f.id}"]`, form).value) || 1)); row.invites[f.id] = { ...(o || { r: "pending" }), n }; if (o?.r === "yes") row.invites[f.id].a = Math.min(o.a ?? o.n, n); }
     const key = row.mobile + "|" + row.name.toLowerCase() + "|" + row.place.toLowerCase();
     const dup = live().find(x => x.id !== id && (row.mobile && x.mobile === row.mobile || x.name.trim().toLowerCase() === row.name.toLowerCase() && x.place.trim().toLowerCase() === row.place.toLowerCase()));
     if (dup && accepted !== key) { accepted = key; return show(`Possible duplicate: ${dup.name}, ${dup.place || "no place"}, added by ${memberName(dup.created_by)}. If this is a different guest, select Save again.`); }
@@ -433,26 +452,29 @@ function getFile(c) {
 }
 function messageFor(g, cards) {
   const v = { name: g.name, functions: fnsOf(g).map(f => "• " + [f.name, fmtDate(f.event_date), f.event_time, f.venue].filter(Boolean).join(", ")).join("\n"), links: cards.map(c => `${c.title}: ${db.url(c.path)}`).join("\n") };
-  return S.settings.message.replace(/\{(name|functions|links)\}/g, (_, k) => v[k]).trim();
+  // Leave out a paragraph whose details are not available yet
+  return S.settings.message.split(/\n\s*\n/).filter(p => !(p.includes("{links}") && !v.links || p.includes("{functions}") && !v.functions)).join("\n\n").replace(/\{(name|functions|links)\}/g, (_, k) => v[k]).trim();
 }
-async function guestView(id) {
+async function guestView(id, keep) {
+  const top = keep ? $("#dlg").scrollTop : 0;
   const g = S.guests.find(x => x.id === id); if (!g) return toast("Guest not found.");
   const cs = cardsOf(g), missing = fnsOf(g).filter(f => !cs.some(c => c.function_ids.includes(f.id)));
   const d = openDlg(`${head(g.name)}<div class="db" data-guest="${g.id}">
     ${g.deleted_at ? `<div class="err">This guest has been deleted.</div><button class="btn pri" data-act="restore" data-id="${g.id}">Restore guest</button>` : ""}
-    <div>${g.mobile ? `<a href="tel:+${g.mobile}">${esc(showPhone(g.mobile))}</a>` : "No mobile number"}<div class="meta">${esc([g.place, g.category, g.side].filter(Boolean).join(" · "))}</div>
+    <div>${g.mobile ? `<div class="row"><a class="btn" href="tel:+${g.mobile}">Call ${esc(showPhone(g.mobile))}</a><a class="btn" href="https://wa.me/${g.mobile}" target="_blank" rel="noopener">WhatsApp chat</a></div>` : "No mobile number"}<div class="meta">${esc([g.serial_no ? "No. " + g.serial_no : "", g.relation, g.place, g.category, g.side, g.family ? g.family + " in family" : ""].filter(Boolean).join(" · "))}</div>
     <div class="meta">${esc([g.jain ? g.jain + " Jain meals" : "", g.stay ? "Accommodation for " + g.stay : "", g.note].filter(Boolean).join(" · "))}</div></div>
-    ${g.deleted_at ? "" : `<div><h3>Invited functions</h3>${fnsOf(g).map(f => `<div class="fn" style="${fnColor(f.id)}"><label for="r${f.id}">${esc(f.name)}: ${g.invites[f.id].n} ${g.invites[f.id].n === 1 ? "person" : "people"}</label><select id="r${f.id}" data-rsvp="${f.id}">${Object.entries(RS).map(([k, t]) => `<option value="${k}" ${g.invites[f.id].r === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>`).join("") || `<div class="note">No function selected. Select “Edit” to choose functions.</div>`}</div>
+    ${g.deleted_at ? "" : `<div><h3>Actual number coming</h3><div class="meta">Update after speaking with the guest. Leave blank while awaiting a reply.</div>${fnsOf(g).map(f => `<div class="come" style="${fnColor(f.id)}"><label class="t" for="a${f.id}">${esc(f.name)}<br><span class="meta">Invited ${g.invites[f.id].n}</span></label><span class="c"><button class="btn" data-act="all" data-f="${f.id}" aria-label="${esc(f.name)}: all coming">All</button><button class="btn" data-act="none" data-f="${f.id}" aria-label="${esc(f.name)}: none coming">None</button><input id="a${f.id}" data-come="${f.id}" type="number" inputmode="numeric" min="0" max="999" placeholder="?" value="${coming(g.invites[f.id]) ?? ""}"></span></div>`).join("") || `<div class="note">No function selected. Select “Edit” to choose functions.</div>`}</div>
     <div class="share"><h3>Send invitation on WhatsApp</h3>
       ${cs.map(c => `<label class="ck"><input type="checkbox" data-card="${c.id}" checked><span class="grow">${esc(c.title)}</span><a href="${esc(db.url(c.path))}" target="_blank" rel="noopener">View</a></label>`).join("")}
       ${missing.length ? `<div class="note">${esc(missing.map(f => f.name).join(", "))}: invitation card not uploaded yet.</div>` : ""}
-      <button class="btn wa" data-act="wa" data-id="${g.id}" ${g.mobile && fnsOf(g).length ? "" : "disabled"}>Open chat with card link</button>
+      <button class="btn wa" data-act="wa" data-id="${g.id}" ${g.mobile && fnsOf(g).length ? "" : "disabled"}>${cs.length ? "Open chat with card link" : "Open chat with invitation message"}</button>
       <button class="btn" id="fileBtn" data-act="file" data-id="${g.id}" ${cs.length ? "disabled" : "hidden"}>Preparing file…</button>
       ${cs.length ? `<div class="meta">“Open chat” goes directly to this guest. If you send the file instead, you will need to select the guest in WhatsApp.</div>` : ""}
       <label class="ck"><input type="checkbox" data-sent ${g.sent_at ? "checked" : ""}><span>Invitation sent${g.sent_at ? ` (${esc(memberName(g.sent_by))}, ${esc(fmtAt(g.sent_at))})` : ""}</span></label></div>`}
     <div class="meta">Added by <b>${esc(memberName(g.created_by))}</b>, ${esc(fmtAt(g.created_at))}. Last updated by <b>${esc(memberName(g.updated_by))}</b></div>
     <details><summary>Guest history</summary><ul class="list" id="ghist" style="margin-top:8px"></ul></details></div>
     ${g.deleted_at ? "" : `<div class="df"><button class="btn" data-act="del" data-id="${g.id}">Delete</button><button class="btn pri" data-act="edit" data-id="${g.id}">Edit</button></div>`}`);
+  d.scrollTop = top;
   $("details", d).addEventListener("toggle", async e => { if (e.target.open) try { $("#ghist").innerHTML = (await db.log({ entity: id, limit: 100 })).map(l => logRow(l)).join(""); } catch (x) { fail(x); } });
   if (cs.length && !g.deleted_at) Promise.all(cs.map(getFile)).then(() => 1, () => 0).then(ok => {
     const b = $("#fileBtn"); if (!b || b.dataset.id !== id) return;
@@ -461,10 +483,19 @@ async function guestView(id) {
 }
 const canShareFiles = () => { try { return !!navigator.canShare?.({ files: [new File(["x"], "x.png", { type: "image/png" })] }); } catch { return false; } };
 const chosen = g => { const on = new Set($$("[data-card]:checked").map(x => x.dataset.card)); return cardsOf(g).filter(c => on.has(c.id)); };
-async function saveGuest(id, patch) { const g = S.guests.find(x => x.id === id); await db.update("guests", id, patch, g.updated_at); await refresh(); }
+let queue = Promise.resolve();
+/* Saves run one after another so that quick taps do not conflict */
+function saveGuest(id, patch) {
+  const run = async () => { const g = S.guests.find(x => x.id === id), row = await db.update("guests", id, typeof patch === "function" ? patch(g) : patch, g.updated_at); S.guests[S.guests.indexOf(S.guests.find(x => x.id === id))] = row; render(); };
+  const p = queue.then(run); queue = p.catch(() => { }); return p;
+}
+async function setComing(id, f, val) {
+  try { await saveGuest(id, g => { const { a, ...i } = g.invites[f]; const n = val === "all" ? i.n : val; return { invites: { ...g.invites, [f]: n === null ? { ...i, r: "pending" } : n === 0 ? { ...i, r: "no" } : { ...i, r: "yes", a: n } } }; }); toast("Changes saved"); }
+  finally { if ($(`#dlg[open] [data-guest="${id}"]`)) guestView(id, true); }
+}
 async function askSent(g) {
-  if (g.sent_at || !$("#dlg").open) return;
-  if (await ask(`Was the invitation sent to ${g.name}?`, "Yes, sent")) { await saveGuest(g.id, { sent_at: new Date().toISOString() }); guestView(g.id); }
+  if (g.sent_at || !fnsOf(g).length) return;
+  if (await ask(`Was the invitation sent to ${g.name}?`, "Yes, sent")) { await saveGuest(g.id, { sent_at: new Date().toISOString() }); if ($("#dlg").open) guestView(g.id, true); }
 }
 
 /* ------------------------------ Function + card forms ------------------------------ */
@@ -507,17 +538,181 @@ async function submit(e, fn) {
 }
 function csv() {
   const q = v => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
-  const rows = [["Name", "Mobile", "Place", "Group", "Side", ...S.functions.flatMap(f => [f.name + " - People", f.name + " - Reply"]), "Jain meals", "Accommodation", "Invitation", "Notes", "Added by", "Added on"],
-  ...filtered().map(g => [g.name, showPhone(g.mobile), g.place, g.category, g.side, ...S.functions.flatMap(f => { const i = g.invites[f.id]; return i ? [i.n, RS[i.r]] : ["", ""]; }), g.jain, g.stay, g.sent_at ? "Sent" : "Not sent", g.note, memberName(g.created_by), fmtAt(g.created_at)])];
+  const rows = [["Serial no.", "Name", "Mobile", "Relation", "Family members", "Place", "Group", "Side", ...S.functions.flatMap(f => [f.name + " - People", f.name + " - Actual", f.name + " - Reply"]), "Jain meals", "Accommodation", "Invitation", "Notes", "Added by", "Added on"],
+  ...filtered().map(g => [g.serial_no, g.name, showPhone(g.mobile), g.relation, g.family, g.place, g.category, g.side, ...S.functions.flatMap(f => { const i = g.invites[f.id]; return i ? [i.n, coming(i) ?? "", RS[i.r]] : ["", "", ""]; }), g.jain, g.stay, g.sent_at ? "Sent" : "Not sent", g.note, memberName(g.created_by), fmtAt(g.created_at)])];
   download(new Blob(["\ufeff" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv" }), "Guest list.csv");
 }
 function download(b, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+
+/* ------------------------------ Excel import ------------------------------ */
+let IMP = {};
+const tags = (n, t) => [...n.getElementsByTagNameNS("*", t)];
+async function unzip(buf) {
+  const v = new DataView(buf), u = new Uint8Array(buf), td = new TextDecoder(); let e = buf.byteLength - 22;
+  while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error("zip");
+  const out = {}; let p = v.getUint32(e + 16, true);
+  for (let k = v.getUint16(e + 10, true); k--;) {
+    const m = v.getUint16(p + 10, true), cs = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), lo = v.getUint32(p + 42, true);
+    out[td.decode(u.subarray(p + 46, p + 46 + nl))] = async () => {
+      const st = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true), d = u.subarray(st, st + cs);
+      return m ? new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text() : td.decode(d);
+    };
+    p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+async function readXlsx(buf) {
+  const z = await unzip(buf), xml = async n => new DOMParser().parseFromString(await z[n](), "application/xml");
+  const text = n => tags(n, "t").filter(t => !t.closest("rPh")).map(t => t.textContent).join("");
+  const ss = z["xl/sharedStrings.xml"] ? tags(await xml("xl/sharedStrings.xml"), "si").map(text) : [];
+  const rel = Object.fromEntries(tags(await xml("xl/_rels/workbook.xml.rels"), "Relationship").map(r => [r.getAttribute("Id"), r.getAttribute("Target")]));
+  const sheets = [];
+  for (const sh of tags(await xml("xl/workbook.xml"), "sheet")) {
+    const id = [...sh.attributes].find(a => a.localName === "id" && a.name !== "id")?.value, t = rel[id] || "", path = t.startsWith("/") ? t.slice(1) : "xl/" + t;
+    if (!z[path] || !/worksheets/.test(path) || sh.getAttribute("state")?.includes("idden")) continue;
+    const rows = []; let ri = -1;
+    for (const r of tags(await xml(path), "row")) {
+      ri = r.getAttribute("r") ? +r.getAttribute("r") - 1 : ri + 1; const row = rows[ri] = []; let ci = -1;
+      for (const c of tags(r, "c")) {
+        const ref = c.getAttribute("r")?.match(/^[A-Z]+/)?.[0]; ci = ref ? [...ref].reduce((a, x) => a * 26 + x.charCodeAt(0) - 64, 0) - 1 : ci + 1;
+        const ty = c.getAttribute("t"), raw = tags(c, "v")[0]?.textContent ?? "";
+        row[ci] = ty === "s" ? ss[+raw] ?? "" : ty === "inlineStr" ? text(c) : ty === "e" ? "" : ty === "b" ? (raw === "1" ? "Yes" : "No") : ty === "str" ? raw : raw === "" ? "" : String(Number(raw));
+      }
+    }
+    sheets.push({ name: sh.getAttribute("name"), rows });
+  }
+  return sheets;
+}
+function readCsv(t) {
+  t = t.replace(/^\ufeff/, ""); const head = t.split(/\r?\n/, 1)[0], sep = ["\t", ";", ","].sort((a, b) => head.split(b).length - head.split(a).length)[0];
+  const rows = [[""]]; let q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i], row = rows.at(-1);
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { row[row.length - 1] += c; i++; } else q = false; } else row[row.length - 1] += c; }
+    else if (c === '"' && row.at(-1) === "") q = true; else if (c === sep) row.push(""); else if (c === "\n") rows.push([""]); else if (c !== "\r") row[row.length - 1] += c;
+  }
+  return [{ name: "CSV", rows }];
+}
+const cell = (r, c) => c === "" || c == null ? "" : String(r?.[c] ?? "").replace(/\s+/g, " ").trim();
+const colName = i => { let s = ""; for (i++; i; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; };
+const GUESS = {
+  serial_no: /^(s\.?\s*(r\.?|l\.?)?\s*\.?\s*(no|n)\.?|sr\.?|serial.*|no\.?|#|index)$/i, mobile: /mob|phone|contact|whats|number|cell/i, family: /family|total.*(mem|person|people)|(mem|person|people).*total|^members?$|^total$/i,
+  relation: /relat|relet|rilat|\bof whom|reference|\bref\b/i, name: /name|guest|naam/i, place: /place|city|village|town|address|gaam|gam\b/i, note: /note|remark|comment/i
+};
+const FIELDS = [["serial_no", "Serial no."], ["name", "Guest name (required)"], ["mobile", "Mobile no."], ["relation", "Relation / relative of"], ["family", "Total family members"], ["place", "Place"], ["note", "Notes"]];
+function importPick(err) {
+  openDlg(`${head("Import Excel")}<div class="db"><div>Choose your guest list. You can check the columns before anything is added.</div>
+    <label class="f">Excel file (.xlsx) or CSV<input id="ifile" type="file" accept=".xlsx,.xlsm,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+    ${err ? `<div class="err" role="alert">${esc(err)}</div>` : ""}<div class="meta">Before importing, enter the correct function names in the Functions tab so that they can be matched automatically.</div></div>`);
+  $("#ifile").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      if (/\.xls$/i.test(f.name)) return importPick("This is an older Excel format (.xls). Open it in Excel, choose Save As, select Excel Workbook (.xlsx) and try again.");
+      const sheets = (/\.csv$/i.test(f.name) ? readCsv(await f.text()) : await readXlsx(await f.arrayBuffer())).map(s => ({ ...s, rows: s.rows })).filter(s => s.rows.some(r => r?.some(x => String(x ?? "").trim())));
+      if (!sheets.length) return importPick("No data was found in this file.");
+      IMP = { file: f.name, sheets }; useSheet(0); importMap();
+    } catch (x) { console.error(x); importPick("This file could not be read. If it is password protected, remove the password, save it as .xlsx and try again."); }
+  };
+}
+function useSheet(i) {
+  const rows = Array.from(IMP.sheets[i].rows, r => Array.from(r || [], x => x ?? "")), score = r => Object.values(GUESS).filter(g => r.some(c => typeof c === "string" && c.length < 50 && g.test(c.trim()))).length;
+  let h = 0; for (let k = 1; k < Math.min(20, rows.length); k++) if (score(rows[k]) > score(rows[h])) h = k;
+  const width = Math.max(...rows.map(r => r.length)), top = rows[h] || [], map = {}, used = new Set();
+  // A second heading row (function names under a merged heading) has text but no guest name or number
+  const nameCol = top.findIndex(c => GUESS.name.test(String(c).trim())), sub = rows[h + 1] || [];
+  const two = score(top) > 0 && nameCol >= 0 && !cell(sub, nameCol) && sub.some(c => String(c).trim()) && !sub.some(c => /^\d+$/.test(String(c).trim()));
+  const data = rows.slice(h + (two ? 2 : 1)).filter(r => r.some(c => String(c).trim())), cols = []; let last = "";
+  for (let c = 0; c < width; c++) { const a = cell(top, c), b = two ? cell(sub, c) : ""; if (a) last = a; cols.push([a || (b ? last : ""), b].filter(Boolean).join(" ")); }
+  const take = (key, test) => { const c = cols.findIndex((x, k) => x && !used.has(k) && test(x)); map[key] = c < 0 ? "" : c; if (c >= 0) used.add(c); };
+  const ACTUAL = /actual|confirm|final|coming|attend|aav/i, words = f => f.name.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 3 && !/^(event|ceremony|function|wedding)$/.test(w));
+  const hit = f => x => { const l = x.toLowerCase(); const pl = t => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\b(event|function)\b/g, "").trim(); return !!pl(f.name) && pl(x).includes(pl(f.name)) || words(f).some(w => l.includes(w)) || /wedding/i.test(f.name) && !/pre/i.test(f.name) && /wedding|marriage|marraige|merrage|lagna|lagan/.test(l) && !/pre/.test(l); };
+  for (const f of S.functions) { take("a_" + f.id, x => ACTUAL.test(x) && hit(f)(x)); take("n_" + f.id, x => !ACTUAL.test(x) && hit(f)(x)); }
+  for (const k of ["serial_no", "mobile", "relation", "family", "name", "place", "note"]) take(k, x => GUESS[k].test(x));
+  Object.assign(IMP, { sheet: i, cols, data, map, dup: false });
+}
+function importMap() {
+  const ex = c => IMP.data.map(r => cell(r, c)).find(Boolean) || "", sel = (k, label, st = "") => `<label for="m${k}" ${st}>${esc(label)}</label><select id="m${k}" data-map="${k}"><option value="">Not in this file</option>${IMP.cols.map((c, i) => c || ex(i) ? `<option value="${i}" ${IMP.map[k] === i ? "selected" : ""}>${esc(colName(i) + ": " + (c || "No heading") + (ex(i) ? " (e.g. " + ex(i).slice(0, 18) + ")" : ""))}</option>` : "").join("")}</select>`;
+  const d = openDlg(`${head("Match columns")}<div class="db"><div class="meta">${esc(IMP.file)}: ${IMP.data.length} rows found</div>
+    ${IMP.sheets.length > 1 ? `<label class="f">Sheet<select id="isheet">${IMP.sheets.map((x, i) => `<option value="${i}" ${i === IMP.sheet ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}
+    <div class="map">${FIELDS.map(([k, l]) => sel(k, l)).join("")}</div>
+    <div><h3>People per function</h3><div class="meta">Invited is the planned number. Actual is the number confirmed by phone.</div></div>
+    <div class="map">${S.functions.map(f => sel("n_" + f.id, f.name + ": Invited", `style="${fnColor(f.id)};color:var(--c)"`) + sel("a_" + f.id, f.name + ": Actual", `style="${fnColor(f.id)};color:var(--c)"`)).join("")}</div>
+    <div id="iun"></div></div><div class="df"><button class="btn" data-act="imp">Choose another file</button><button class="btn pri" data-act="impCheck">Check data</button></div>`);
+  const un = () => { const u = new Set(Object.values(IMP.map)), l = IMP.cols.map((c, i) => c && !u.has(i) ? colName(i) + ": " + c : "").filter(Boolean); $("#iun").innerHTML = l.length ? `<div class="note">These columns will not be imported: ${esc(l.join(", "))}. If any of them is a function, select it above.</div>` : ""; };
+  un(); d.onchange = e => { const k = e.target.dataset.map; if (k) { IMP.map[k] = e.target.value === "" ? "" : +e.target.value; un(); } else if (e.target.id === "isheet") { useSheet(+e.target.value); importMap(); } };
+}
+/* Returns a number, null for blank, or NaN when the value is not clear */
+function people(v, fam) {
+  const t = v.toLowerCase(); if (!t || t === "-") return null;
+  if (/^(no|n|nil|x|✗|✘)$/.test(t)) return 0;
+  if (/^(yes|y|✓|✔|all|ha|family)$/.test(t)) return fam || 1;
+  const plus = t.match(/^(\d+)\s*\+\s*(\d+)$/); if (plus) return Math.min(999, +plus[1] + +plus[2]);
+  const m = t.match(/^(\d+)(\.0+)?\s*(p|per|persons?|people|members?|nos?)?\.?$/); return m && +m[1] <= 999 ? +m[1] : NaN;
+}
+function buildImport() {
+  const M = IMP.map, out = [], warn = [], dups = []; let skipped = 0;
+  const byMobile = new Set(live().map(g => g.mobile).filter(Boolean)), nk = g => [g.name, g.relation || "", g.place].join("|").toLowerCase(), noMob = new Set(live().filter(g => !g.mobile).map(nk)), inFile = new Set();
+  for (const r of IMP.data) {
+    const name = cell(r, M.name).slice(0, 200);
+    if (!name || /^(grand\s*)?(sub\s*)?total\b/i.test(name)) { if (!name && (cell(r, M.mobile) || cell(r, M.relation))) warn.push(`Row without a guest name skipped: ${[cell(r, M.serial_no), cell(r, M.mobile), cell(r, M.relation)].filter(Boolean).join(", ")}`); skipped++; continue; }
+    const fam0 = people(cell(r, M.family), 0), family = fam0 || 0, sn = parseInt(cell(r, M.serial_no)), notes = [cell(r, M.note)];
+    if (Number.isNaN(fam0)) { warn.push(`${name}: family members “${cell(r, M.family)}” is unclear and was saved in Notes`); notes.push("Family members: " + cell(r, M.family)); }
+    const rawM = cell(r, M.mobile); let mobile = "";
+    if (rawM) {
+      const parts = [rawM, ...rawM.split(/[\/,;&]|\bor\b/i)].map(x => x.trim()).filter(Boolean), good = parts.map(phone).find(phoneOk);
+      mobile = good || ""; const extra = rawM.split(/[\/,;&]|\bor\b/i).map(x => x.trim()).filter(x => x && phone(x) !== good);
+      if (!good) { warn.push(`${name}: mobile “${rawM}” is not valid and was saved in Notes`); notes.push("Check mobile: " + rawM); }
+      else if (extra.length && phone(rawM) !== good) notes.push("Other number: " + extra.join(", "));
+    }
+    const invites = {};
+    for (const f of S.functions) {
+      const nv = cell(r, M["n_" + f.id]), av = cell(r, M["a_" + f.id]), n = people(nv, family), a = people(av, n || family);
+      if (Number.isNaN(n)) { warn.push(`${name}: ${f.name} “${nv}” is unclear and was saved in Notes`); notes.push(f.name + ": " + nv); }
+      if (Number.isNaN(a)) { warn.push(`${name}: ${f.name} actual “${av}” is unclear and was saved in Notes`); notes.push(f.name + " actual: " + av); }
+      if (n || a) invites[f.id] = a > 0 ? { n: n || a, r: "yes", a } : a === 0 ? { n, r: "no" } : { n, r: "pending" };
+    }
+    const g = { id: uid(), serial_no: sn > 0 && sn < 1e6 ? sn : null, name, mobile, relation: cell(r, M.relation), family, place: cell(r, M.place), side: "", category: "", jain: 0, stay: 0, note: notes.filter(Boolean).join("; "), invites };
+    const key = mobile && name.toLowerCase() + "|" + mobile, dup = mobile && byMobile.has(mobile) || !mobile && noMob.has(nk(g)) || key && inFile.has(key);
+    if (key) inFile.add(key); if (dup) dups.push(g); else out.push(g);
+  }
+  return { out, dups, warn, skipped };
+}
+function importCheck() {
+  if (IMP.map.name === "") return toast("Select the guest name column.");
+  const c = Object.values(IMP.map).filter(x => x !== ""); if (new Set(c).size !== c.length) return toast("The same column is selected twice.");
+  IMP.res = buildImport(); drawCheck();
+}
+const importRows = () => IMP.dup ? [...IMP.res.out, ...IMP.res.dups] : IMP.res.out;
+function drawCheck() {
+  const { dups, warn, skipped } = IMP.res, rows = importRows(), li = (t, a) => a.length ? `<details><summary>${t}</summary><ul>${a.slice(0, 200).map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "";
+  const d = openDlg(`${head("Check before importing")}<div class="db"><div><b>${rows.length}</b> guests are ready to be added.${skipped ? ` ${skipped} blank or total rows will be skipped.` : ""}</div>
+    <div class="scroll prev"><table><thead><tr><th>Function</th><th>Entries</th><th>Invited</th><th>Actual</th></tr></thead><tbody>${S.functions.map(f => { const s = stats(f, rows); return `<tr><td>${esc(f.name)}</td><td>${s.guests}</td><td>${s.total}</td><td>${s.yes}</td></tr>`; }).join("")}</tbody></table></div><div class="meta">Compare these totals with your Excel file.</div>
+    <div class="scroll prev"><table><thead><tr><th>Name</th><th>Mobile</th><th>Relation</th><th>Family</th>${S.functions.map(f => `<th>${esc(f.name)}</th>`).join("")}</tr></thead><tbody>${rows.slice(0, 5).map(g => `<tr><td>${esc(g.name)}</td><td>${esc(showPhone(g.mobile))}</td><td>${esc(g.relation)}</td><td>${g.family || ""}</td>${S.functions.map(f => `<td>${g.invites[f.id]?.n ?? ""}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    ${dups.length ? `<div class="note">Possible duplicates: ${dups.length}. These guests appear to be in the list already.<label class="ck"><input type="checkbox" id="idup" ${IMP.dup ? "checked" : ""}>Add them anyway</label>${li("View these guests", dups.map(g => g.name + " " + showPhone(g.mobile)))}</div>` : ""}
+    ${warn.length ? `<div class="note">Values needing attention: ${warn.length}${li("View details", warn)}</div>` : ""}</div>
+    <div class="df"><button class="btn" data-act="impBack">Back</button><button class="btn pri" data-act="impGo" ${rows.length ? "" : "disabled"}>Add ${rows.length} guests</button></div>`);
+  d.onchange = e => { if (e.target.id === "idup") { IMP.dup = e.target.checked; drawCheck(); } };
+}
+async function importRun() {
+  const rows = importRows(), bs = $$("#dlg .df button"); bs.forEach(b => b.disabled = true); IMP.ids = []; let err;
+  // Rows with their own serial number go first so that automatic numbers continue after them
+  rows.sort((a, b) => (a.serial_no === null) - (b.serial_no === null));
+  try { for (let i = 0; i < rows.length; i += 250) { bs.at(-1).textContent = `Adding ${Math.min(i + 250, rows.length)} of ${rows.length}…`; const part = rows.slice(i, i + 250); await db.insertMany(part); IMP.ids.push(...part.map(g => g.id)); } } catch (e) { err = e; }
+  if (err && !IMP.ids.length) { fail(err); drawCheck(); return; }
+  if (err) console.error(err);
+  await refresh().catch(console.error);
+  openDlg(`${head("Import complete")}<div class="db">${err ? `<div class="err">Only ${IMP.ids.length} of ${rows.length} guests were added because the connection failed. Import the same file again to add the rest. Guests already added will be skipped.</div>` : `<div><b>${IMP.ids.length}</b> guests have been added.</div>`}
+    <div class="meta">If something is wrong, you can undo this import now, before closing this window.</div></div><div class="df"><button class="btn" data-act="impUndo">Undo import</button><button class="btn pri" data-act="close">Done</button></div>`);
+}
 
 /* ------------------------------ Actions ------------------------------ */
 const A = {
   tab(b) { V.tab = b.dataset.v; render(); scrollTo(0, 0); },
   fn(b) { V.fn = V.fn === b.dataset.id ? "" : b.dataset.id; V.tab = "guests"; render(); },
-  add() { guestForm(); }, open(b) { return guestView(b.dataset.id); }, edit(b) { guestForm(b.dataset.id); }, close() { $("#dlg").close(); }, csv,
+  add() { guestForm(); }, imp() { importPick(); }, impGo() { return importRun(); }, impBack() { importMap(); }, impCheck() { importCheck(); },
+  all(b) { return setComing(b.closest("[data-guest]").dataset.guest, b.dataset.f, "all"); }, none(b) { return setComing(b.closest("[data-guest]").dataset.guest, b.dataset.f, 0); },
+  async impUndo() { if (await ask(`Remove the ${IMP.ids.length} guests added by this import? They will move to the “Deleted” filter.`, "Undo import")) { await db.trashMany(IMP.ids); await refresh(); $("#dlg").close(); toast("Import undone"); } }, open(b) { return guestView(b.dataset.id); }, edit(b) { guestForm(b.dataset.id); }, close() { $("#dlg").close(); }, csv,
   more() { V.logLimit += 200; vLog(); }, editFn(b) { fnForm(b.dataset.id); }, editCard(b) { cardForm(b.dataset.id); },
   inc(b) { step(b, 1); }, dec(b) { step(b, -1); },
   async pick() { const [c] = await navigator.contacts.select(["name", "tel"]); if (!c) return; const f = $("#gform").elements; if (c.name?.[0]) f.name.value = c.name[0]; if (c.tel?.[0]) f.mobile.value = c.tel[0]; },
@@ -525,7 +720,7 @@ const A = {
   async restore(b) { await saveGuest(b.dataset.id, { deleted_at: null }); guestView(b.dataset.id); },
   async delFn(b) { const f = S.functions.find(x => x.id === b.dataset.id), n = live().filter(g => g.invites?.[f.id]).length; if (await ask(`Delete the function “${f.name}”? It has ${n} guest ${n === 1 ? "entry" : "entries"}. This cannot be undone.`, "Delete")) { await db.remove("functions", f.id); if (V.fn === f.id) V.fn = ""; await refresh(); $("#dlg").close(); } },
   async delCard(b) { const c = S.cards.find(x => x.id === b.dataset.id); if (await ask(`Delete the card “${c.title}”? Links already sent to guests will stop working. This cannot be undone.`, "Delete")) { await db.remove("cards", c.id); await db.removeFile(c.path).catch(console.error); await refresh(); $("#dlg").close(); } },
-  wa(b) { const g = S.guests.find(x => x.id === b.dataset.id); window.open(`https://wa.me/${g.mobile}?text=${encodeURIComponent(messageFor(g, chosen(g)))}`, "_blank", "noopener"); return askSent(g); },
+  wa(b) { const g = S.guests.find(x => x.id === b.dataset.id); window.open(`https://wa.me/${g.mobile}?text=${encodeURIComponent(messageFor(g, $("#dlg").open ? chosen(g) : cardsOf(g)))}`, "_blank", "noopener"); return askSent(g); },
   async file(b) {
     const g = S.guests.find(x => x.id === b.dataset.id), cs = chosen(g); if (!cs.length) return toast("Select at least one card.");
     const files = await Promise.all(cs.map(getFile));
@@ -541,17 +736,18 @@ document.addEventListener("click", async e => {
 });
 document.addEventListener("input", e => { if (e.target.id === "q") { V.q = e.target.value; drawList(); } });
 document.addEventListener("change", async e => {
-  const t = e.target, m = { fby: "by", fcat: "cat", fst: "status" }[t.id];
+  const t = e.target, m = { fby: "by", fcat: "cat", fst: "status", fsort: "sort" }[t.id];
   try {
     if (m) { V[m] = t.value; drawList(); }
     else if (t.id === "dim") { V.dim = t.value; vSummary(); }
     else if (t.id === "pct") { V.pct = Math.min(100, Math.max(0, +t.value || 0)); vSummary(); }
     else if (t.id === "lby") { V.logBy = t.value; vLog(); }
     else if (t.id === "demoUser") { db.setUser(t.value); S.me = { id: t.value }; render(); }
-    else if (t.dataset.rsvp || "sent" in t.dataset) {
-      const id = t.closest("[data-guest]").dataset.guest, g = S.guests.find(x => x.id === id);
-      try { await saveGuest(id, t.dataset.rsvp ? { invites: { ...g.invites, [t.dataset.rsvp]: { ...g.invites[t.dataset.rsvp], r: t.value } } } : { sent_at: t.checked ? new Date().toISOString() : null }); toast("Changes saved"); }
-      finally { guestView(id); }
+    else if ("come" in t.dataset || "sent" in t.dataset) {
+      const id = t.closest("[data-guest]").dataset.guest;
+      if ("come" in t.dataset) return await setComing(id, t.dataset.come, t.value.trim() === "" ? null : Math.min(999, Math.max(0, parseInt(t.value) || 0)));
+      try { await saveGuest(id, { sent_at: t.checked ? new Date().toISOString() : null }); toast("Changes saved"); }
+      finally { guestView(id, true); }
     }
   } catch (x) { fail(x); }
 });

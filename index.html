@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#8C1037">
+<title>Wedding Guest List</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/baloo-bhai-2@5.3.1/700.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/mukta-vaani@5.3.1/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/mukta-vaani@5.3.1/600.css">
+<style>
+:root{--kanku:#8C1037;--kanku-d:#6B0A29;--ink:#2B1420;--mute:#75606A;--line:#E8DCE1;--bg:#FAF6F8;--card:#fff;--haldi:#FFC83D;--ok:#2E6B2A;--warn:#8A4B00;
+--f0:#A3611A;--f1:#B3123B;--f2:#4A3F9E;--f3:#2E6B2A;--f4:#0B6A78;--f5:#9C2A86;color-scheme:light}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.45 "Mukta Vaani",system-ui,sans-serif;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+h1,h2,h3{font-family:"Baloo Bhai 2","Mukta Vaani",system-ui,sans-serif;font-weight:700;line-height:1.15;margin:0;text-wrap:balance}
+h2{font-size:22px}h3{font-size:17px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--haldi);outline-offset:2px;box-shadow:0 0 0 2px var(--ink)}
+.wrap{max-width:1040px;margin:0 auto;padding:0 16px}
+[hidden]{display:none!important}
+header{background-color:var(--kanku);color:#fff;padding:14px 0 58px;
+background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Cg fill='%23fff' fill-opacity='.17'%3E%3Ccircle cx='36' cy='8' r='2'/%3E%3Ccircle cx='22' cy='22' r='2'/%3E%3Ccircle cx='50' cy='22' r='2'/%3E%3Ccircle cx='8' cy='36' r='2'/%3E%3Ccircle cx='64' cy='36' r='2'/%3E%3Ccircle cx='22' cy='50' r='2'/%3E%3Ccircle cx='50' cy='50' r='2'/%3E%3Ccircle cx='36' cy='64' r='2'/%3E%3C/g%3E%3Ccircle cx='36' cy='36' r='3' fill='%23FFC83D' fill-opacity='.45'/%3E%3C/svg%3E")}
+.top{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.top h1{font-size:26px;overflow-wrap:anywhere}
+.who{display:flex;align-items:center;gap:8px;font-size:14px;flex:none}
+.who button,.who select{background:var(--kanku-d);color:#fff;border:1px solid #ffffff55;border-radius:8px;padding:7px 10px;min-height:40px}
+.demo{background:var(--haldi);color:#2B1420;font-size:14px;padding:8px 0}
+nav{position:fixed;inset:auto 0 0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:5;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:11px 4px 12px;font-size:14px;font-weight:600;color:var(--mute);border-top:3px solid transparent;margin-top:-1px}
+nav button[aria-current=page]{color:var(--kanku);border-top-color:var(--kanku)}
+main.wrap{margin-top:-44px}
+/* function tickets */
+.tickets{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:10px;margin-bottom:16px}
+.ticket{--c:var(--f0);display:flex;flex-direction:column;justify-content:flex-start;text-align:left;background:#fff;border:1px solid var(--line);border-top:5px solid var(--c);border-radius:10px;padding:9px 11px 10px;min-width:0;box-shadow:0 2px 8px #6b0a2914}
+.ticket b{display:block;font:700 30px/1 "Baloo Bhai 2",system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--c);margin:auto 0 1px;padding-top:5px}
+.ticket .n{font-weight:600;font-size:15px;line-height:1.2;overflow-wrap:anywhere;display:block}
+.ticket small{color:var(--mute);font-size:13px;line-height:1.3;display:block}
+.ticket[aria-pressed=true]{background:var(--c);border-color:var(--c)}
+.ticket[aria-pressed=true] *{color:#fff}
+.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 14px;min-height:44px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;color:var(--ink)}
+.btn.pri{background:var(--kanku);border-color:var(--kanku);color:#fff}
+.btn.wa{background:#0B6B3A;border-color:#0B6B3A;color:#fff}
+.btn.txt{border-color:transparent;background:none;color:var(--kanku);padding-inline:8px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grow{flex:1}
+a{color:var(--kanku)}
+input:not([type=checkbox]),select,textarea{width:100%;border:1px solid #CDBBC3;border-radius:10px;background:#fff;padding:9px 11px;min-height:44px;font-size:16px}
+textarea{resize:vertical}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--kanku);flex:none;margin:0}
+label.f{display:block;font-size:14px;font-weight:600}
+label.f>input,label.f>select,label.f>textarea{margin-top:3px;font-weight:400}
+.filters{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 12px}
+.filters select{padding-inline:8px;font-size:14px;min-width:0}
+.meta{color:var(--mute);font-size:14px}
+.list{list-style:none;margin:0;padding:0;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.list>li+li{border-top:1px solid var(--line)}
+.g{display:grid;grid-template-columns:1fr auto;gap:3px 12px;width:100%;text-align:left;border:0;background:none;padding:11px 14px}
+.g:hover{background:#FCF3F6}.g:focus-visible{outline-offset:-4px}
+.g .nm{font-weight:600;font-size:17px;line-height:1.25;overflow-wrap:anywhere}
+.g .st{font-size:13px;font-weight:600;color:var(--warn);white-space:nowrap}.g .st.ok{color:var(--ok)}
+.g .meta{overflow-wrap:anywhere;font-size:13.5px}
+.pills{display:flex;gap:5px;flex-wrap:wrap;grid-column:1/-1;margin-top:2px}
+.pill{--c:var(--f0);font-size:13px;font-weight:600;color:var(--c);border:1px solid var(--c);border-radius:6px;padding:0 7px;font-variant-numeric:tabular-nums}
+.pill.no{text-decoration:line-through;opacity:.75}.pill.yes{background:var(--c);color:#fff}
+.empty{padding:34px 18px;text-align:center;color:var(--mute)}
+.fab{position:fixed;right:max(16px,calc(50vw - 504px));bottom:calc(68px + env(safe-area-inset-bottom));z-index:4;box-shadow:0 5px 16px #6b0a2950;min-height:52px;padding-inline:20px;font-size:17px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.panel h2{margin-bottom:10px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{white-space:normal;vertical-align:bottom;font-size:13px;color:var(--mute);font-weight:600}
+th:first-child,td:first-child{text-align:left;padding-left:0;white-space:normal}
+tr.est td{font-weight:600;color:var(--kanku);border-bottom:0}
+.item{padding:12px 0;border-top:1px solid var(--line);display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+.item:first-of-type{border-top:0}
+.item>div:first-child{min-width:0;overflow-wrap:anywhere}
+.log{padding:10px 14px;font-size:15px}.log b{font-weight:600}.log.del{background:#FFF1E8}
+.log .ch{font-size:14px;color:var(--mute);overflow-wrap:anywhere}
+dialog{border:0;padding:0;width:min(580px,100%);max-width:100%;max-height:94dvh;border-radius:16px;color:var(--ink);background:#fff}
+dialog::backdrop{background:#2b1420a8}
+@media(max-width:620px){dialog.sheet{margin:auto 0 0;border-radius:16px 16px 0 0;width:100%}}
+.dh{position:sticky;top:0;background:#fff;z-index:2;display:flex;gap:10px;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+.dh h2{overflow-wrap:anywhere}
+.db{padding:14px 16px;display:grid;gap:14px}
+.df{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;flex-wrap:wrap}
+.df .btn{flex:1}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fn{--c:var(--f0);display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.fn label{flex:1;display:flex;gap:10px;align-items:center;min-width:0;min-height:44px;font-weight:600;color:var(--c);overflow-wrap:anywhere}
+.fn select{width:auto;min-width:112px;font-size:14px}
+.step{display:flex;align-items:center;gap:4px;flex:none}
+.step button{width:44px;height:44px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:20px;line-height:1}
+.step input{width:56px;text-align:center;padding-inline:4px}
+.note{background:#FFF4D6;border-radius:10px;padding:10px 12px;font-size:14.5px}
+.err{background:#FDE7E7;color:#8C1010;border-radius:10px;padding:10px 12px;font-size:14.5px}
+.share{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:9px}
+.share .btn{width:100%}
+.ck{display:flex;gap:10px;align-items:center;min-height:40px;overflow-wrap:anywhere}
+#toast{position:fixed;left:50%;bottom:calc(136px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:10px 16px;z-index:99;max-width:90vw;border:0;margin:0;inset-block-start:auto}
+#login{max-width:400px;margin:-34px auto 0;padding:0 16px}
+#login form{display:grid;gap:12px}
+@media(max-width:480px){th,td{padding-inline:5px}}
+@media(min-width:760px){.tickets{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.ticket{padding:12px 16px}.ticket b{font-size:38px}.g{padding-inline:18px}}
+</style>
+</head>
+<body>
+<div class="demo" id="demo" hidden><div class="wrap"><b>Demo mode:</b> This is sample data and will be lost when you close the page. Connect Supabase before adding real guests.</div></div>
+<header><div class="wrap top"><h1 id="title">Wedding Guest List</h1><div class="who" id="who"></div></div></header>
+<div id="login" hidden><form class="panel">
+  <h2>Sign in</h2>
+  <label class="f">Email<input name="email" type="email" autocomplete="username" required></label>
+  <label class="f">Password<input name="password" type="password" autocomplete="current-password" required></label>
+  <div class="err" id="loginErr" role="alert" hidden></div>
+  <button class="btn pri">Sign in</button>
+  <div class="meta">Please use your own account so that each entry is recorded under the correct name.</div>
+</form></div>
+<main class="wrap" id="main" hidden></main>
+<nav id="nav" hidden aria-label="Main menu">
+  <button data-act="tab" data-v="guests">Guests</button>
+  <button data-act="tab" data-v="summary">Summary</button>
+  <button data-act="tab" data-v="setup">Functions</button>
+  <button data-act="tab" data-v="log">History</button>
+</nav>
+<dialog id="dlg" class="sheet"></dialog>
+<dialog id="ask"></dialog>
+<div id="toast" popover="manual" role="status"></div>
+
+<script src="config.js"></script>
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const uid = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
+const CATS = ["Family", "Maternal Relatives", "In-laws", "Community", "Friends", "Business / Work", "Neighbours", "Other"];
+const SIDES = ["Groom's side", "Bride's side"];
+const RS = { pending: "Awaiting reply", yes: "Attending", no: "Not attending" };
+const MAX_FILE = 15 * 1024 * 1024, TYPES = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+const S = { me: null, members: [], functions: [], guests: [], cards: [], settings: { title: "", message: "" }, log: [] };
+const V = { tab: "guests", fn: "", q: "", by: "", cat: "", status: "", dim: "place", pct: 100, logBy: "", logLimit: 100, last: null };
+const fnColor = id => `--c:var(--f${Math.max(0, S.functions.findIndex(f => f.id === id)) % 6})`;
+const memberName = id => S.members.find(m => m.user_id === id)?.name || (id ? "Former member" : "Dashboard");
+const live = () => S.guests.filter(g => !g.deleted_at);
+const fnsOf = g => S.functions.filter(f => g.invites?.[f.id]);
+const cardsOf = g => S.cards.filter(c => c.function_ids.some(id => g.invites?.[id]));
+const fmtDate = d => { if (!d) return ""; const [y, m, a] = d.split("-").map(Number); return new Date(y, m - 1, a).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }); };
+const fmtAt = t => new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
+/* Mobile: 10 digits = India (+91). International numbers start with +. */
+function phone(v) {
+  const s = String(v || "").trim(); let d = s.replace(/\D/g, "");
+  if (!d) return "";
+  if (s.startsWith("+")) return d;
+  if (d.startsWith("00") && d.length > 11) return d.slice(2);
+  if (d.length === 11 && d[0] === "0") d = d.slice(1);
+  return d.length === 10 ? "91" + d : d;
+}
+const phoneOk = p => p.length >= 8 && p.length <= 15 && !(p.startsWith("91") && p.length !== 12);
+const showPhone = p => !p ? "" : p.startsWith("91") && p.length === 12 ? `${p.slice(2, 7)} ${p.slice(7)}` : "+" + p;
+
+/* ------------------------------ DATA: Supabase ------------------------------ */
+function supaStore(cfg) {
+  const sb = supabase.createClient(cfg.url, cfg.key);
+  const ok = r => { if (r.error) throw r.error; return r.data; };
+  const all = async (t, order) => {
+    const out = [];
+    for (let i = 0; ; i += 1000) { const d = ok(await sb.from(t).select("*").order(order).order(t === "members" ? "user_id" : "id").range(i, i + 999)); out.push(...d); if (d.length < 1000) return out; }
+  };
+  return {
+    async session() { return (await sb.auth.getSession()).data.session?.user || null; },
+    async signIn(email, password) { return ok(await sb.auth.signInWithPassword({ email, password })).user; },
+    async signOut() { await sb.auth.signOut({ scope: "local" }); },
+    async load() {
+      const [members, functions, guests, cards, settings] = await Promise.all([all("members", "name"), all("functions", "sort"), all("guests", "name"), all("cards", "title"), all("settings", "id")]);
+      return { members, functions, guests, cards, settings: settings[0] || { title: "", message: "" } };
+    },
+    async insert(t, row) { return ok(await sb.from(t).insert(row).select().single()); },
+    async update(t, id, patch, seen) {
+      let q = sb.from(t).update(patch).eq("id", id);
+      if (seen) q = q.eq("updated_at", seen);
+      const d = ok(await q.select()); if (!d.length) throw Object.assign(new Error("conflict"), { conflict: true }); return d[0];
+    },
+    async remove(t, id) { ok(await sb.from(t).delete().eq("id", id)); },
+    async upload(file) { const p = uid() + "." + TYPES[file.type]; ok(await sb.storage.from("cards").upload(p, file, { contentType: file.type })); return p; },
+    async removeFile(p) { ok(await sb.storage.from("cards").remove([p])); },
+    url: p => sb.storage.from("cards").getPublicUrl(p).data.publicUrl,
+    async log({ by, entity, limit }) {
+      let q = sb.from("activity_log").select("*").order("id", { ascending: false }).limit(limit);
+      if (by) q = q.eq("user_id", by); if (entity) q = q.eq("entity_id", entity); return ok(await q);
+    },
+    listen(cb) {
+      const ch = sb.channel("guest-app");
+      for (const t of ["guests", "functions", "cards", "settings"]) ch.on("postgres_changes", { event: "*", schema: "public", table: t }, cb);
+      ch.subscribe();
+    }
+  };
+}
+
+/* ------------------------------ DATA: Demo ------------------------------ */
+function demoStore() {
+  const now = () => new Date().toISOString(), D = {}, files = {}; let user = "u1", n = 0;
+  D.members = [["u1", "Person 1"], ["u2", "Person 2"], ["u3", "Person 3"]].map(([user_id, name]) => ({ user_id, name }));
+  D.functions = [["Pre-Wedding Event", "2027-02-10", "7:00 PM"], ["Wedding Ceremony", "2027-02-12", "10:30 AM"], ["Reception", "2027-02-14", "7:30 PM"]].map((x, i) => ({ id: "f" + i, name: x[0], event_date: x[1], event_time: x[2], venue: "Demo Hall", sort: i }));
+  D.settings = { id: 1, title: "Our Wedding", message: "Dear {name},\n\nWe are delighted to invite you to our wedding celebrations.\n\n{functions}\n\nInvitation:\n{links}\n\nWe look forward to celebrating with you." };
+  D.log = []; D.cards = []; D.guests = [];
+  const put = (action, t, r, changes = {}) => D.log.unshift({ id: ++n, at: now(), user_id: user, user_name: memberN(user), action, entity: t, entity_id: String(r.id), label: r.name || r.title || "", changes });
+  const memberN = id => D.members.find(m => m.user_id === id).name;
+  const api = {
+    async session() { return { id: user }; }, async signOut() { }, setUser(u) { user = u; },
+    async load() { return structuredClone({ members: D.members, functions: D.functions, guests: D.guests.toSorted((a, b) => a.name.localeCompare(b.name)), cards: D.cards, settings: D.settings }); },
+    async insert(t, row) {
+      const r = { id: uid(), ...structuredClone(row) };
+      if (t === "guests") Object.assign(r, { created_by: user, created_at: now(), updated_by: user, updated_at: now() + ++n, sent_at: null, sent_by: null, deleted_at: null });
+      D[t].push(r); put("insert", t, r); return structuredClone(r);
+    },
+    async update(t, id, patch, seen) {
+      const r = t === "settings" ? D.settings : D[t].find(x => x.id === id);
+      if (!r || seen && r.updated_at !== seen) throw Object.assign(new Error("conflict"), { conflict: true });
+      const ch = {}; for (const k in patch) if (JSON.stringify(r[k]) !== JSON.stringify(patch[k])) ch[k] = [r[k], patch[k]];
+      Object.assign(r, structuredClone(patch));
+      if (t === "guests") { r.updated_by = user; r.updated_at = now() + ++n; if ("sent_at" in ch) r.sent_by = r.sent_at ? user : null; }
+      if (Object.keys(ch).length) put("deleted_at" in ch ? (r.deleted_at ? "delete" : "restore") : "update", t, r, structuredClone(ch));
+      return structuredClone(r);
+    },
+    async remove(t, id) { const i = D[t].findIndex(x => x.id === id); put("delete", t, D[t][i]); D[t].splice(i, 1); },
+    async upload(f) { const p = uid(); files[p] = URL.createObjectURL(f); return p; }, async removeFile() { },
+    url: p => files[p],
+    async log({ by, entity, limit }) { return D.log.filter(l => (!by || l.user_id === by) && (!entity || l.entity_id === entity)).slice(0, limit); },
+    listen() { }
+  };
+  api.seed = async () => {
+    const G = [["Demo Guest 1", "Surat", 0, 0, [2, 5, 5], 1], ["Demo Guest 2", "Rajkot", 1, 0, [4, 4, 4], 2], ["Demo Guest 3", "Ahmedabad", 5, 1, [0, 0, 2], 3], ["Demo Guest 4", "Vadodara", 4, 0, [0, 1, 1], 1], ["Demo Guest 5", "Surat", 3, 1, [0, 3, 3], 2], ["Demo Guest 6", "Bhavnagar", 6, 0, [0, 0, 4], 3]];
+    for (const [i, [name, place, c, s, k, u]] of G.entries()) {
+      user = "u" + u; const invites = {}; k.forEach((x, j) => { if (x) invites["f" + j] = { n: x, r: i === 0 ? "yes" : "pending" }; });
+      await api.insert("guests", { name, place, mobile: "91000000000" + (i + 1), category: CATS[c], side: SIDES[s], invites, jain: i === 4 ? 2 : 0, stay: i === 5 ? 4 : 0, note: "" });
+    }
+    for (const [title, ids, col] of [["Wedding Invitation", ["f0", "f1"], "#8C1037"], ["Reception Invitation", ["f2"], "#4A3F9E"]]) {
+      const c = document.createElement("canvas"); c.width = 600; c.height = 800; const x = c.getContext("2d");
+      x.fillStyle = col; x.fillRect(0, 0, 600, 800); x.fillStyle = "#fff"; x.textAlign = "center"; x.font = "bold 54px sans-serif"; x.fillText(title, 300, 380); x.font = "30px sans-serif"; x.fillText("DEMO", 300, 440);
+      const b = await new Promise(r => c.toBlob(r, "image/png")); const path = await api.upload(b);
+      D.cards.push({ id: uid(), title, path, file_name: title + ".png", mime: "image/png", function_ids: ids });
+    }
+    user = "u1";
+  };
+  return api;
+}
+
+/* ------------------------------ UI helpers ------------------------------ */
+let db, DEMO = false, toastT;
+function toast(m) { const t = $("#toast"); t.textContent = m; try { t.hidePopover(); } catch { } try { t.showPopover(); } catch { } clearTimeout(toastT); toastT = setTimeout(() => { try { t.hidePopover(); } catch { } }, 3500); }
+function fail(e) {
+  console.error(e);
+  if (e?.conflict) { toast("Someone else has just updated this entry. The latest details are now loaded. Please try again."); return refresh(); }
+  if (/JWT|session/i.test(e?.message || "")) { toast("Your session has expired. Please sign in again."); return; }
+  toast(navigator.onLine === false ? "You are offline. Changes were not saved." : "Something went wrong: " + (e?.message || "unknown error"));
+}
+function ask(msg, okText, danger) {
+  return new Promise(res => {
+    const d = $("#ask"); d.innerHTML = `<div class="db"><div>${esc(msg)}</div><div class="row"><button class="btn grow" value="no">Cancel</button><button class="btn pri grow" value="yes">${esc(okText)}</button></div></div>`;
+    d.onclick = e => { const v = e.target.closest("button")?.value; if (v) d.close(v); };
+    d.oncancel = () => { d.returnValue = "no"; }; d.returnValue = "no"; d.onclose = () => res(d.returnValue === "yes"); d.showModal();
+  });
+}
+async function refresh() { Object.assign(S, await db.load()); render(); }
+/* When someone else makes a change, keep whatever is being typed here */
+async function softRefresh() {
+  Object.assign(S, await db.load());
+  if (V.tab === "guests" && $("#list")) { $(".tickets").outerHTML = tickets(); drawList(); }
+  else if (V.tab === "setup" && $$("#setForm input, #setForm textarea").some(x => x.value !== x.defaultValue || x === document.activeElement)) return;
+  else if (V.tab !== "log" || V.logLimit === 100) render();
+}
+let rt; const refreshSoon = () => { clearTimeout(rt); rt = setTimeout(() => S.me && softRefresh().catch(console.error), 600); };
+const opts = (arr, sel, first) => `<option value="">${esc(first)}</option>` + arr.map(a => { const [v, t] = Array.isArray(a) ? a : [a, a]; return `<option value="${esc(v)}" ${v === sel ? "selected" : ""}>${esc(t)}</option>`; }).join("");
+function openDlg(html) { const d = $("#dlg"); d.innerHTML = html; if (!d.open) d.showModal(); d.scrollTop = 0; return d; }
+const head = t => `<div class="dh"><h2>${esc(t)}</h2><button type="button" class="btn txt" data-act="close">Close</button></div>`;
+
+function stats(f, list = live()) {
+  const s = { guests: 0, total: 0, yes: 0, no: 0, pending: 0 };
+  for (const g of list) { const i = g.invites?.[f.id]; if (i) { s.guests++; s.total += i.n; s[i.r || "pending"] += i.n; } }
+  s.est = s.yes + Math.round(s.pending * V.pct / 100); return s;
+}
+
+/* ------------------------------ Screens ------------------------------ */
+function filtered() {
+  const q = V.q.trim().toLowerCase(), qd = q.replace(/\D/g, "");
+  return S.guests.filter(g => (V.status === "deleted" ? g.deleted_at : !g.deleted_at)
+    && (!V.fn || g.invites?.[V.fn]) && (!V.by || g.created_by === V.by) && (!V.cat || g.category === V.cat)
+    && (V.status !== "unsent" || !g.sent_at) && (V.status !== "sent" || g.sent_at) && (V.status !== "nomobile" || !g.mobile) && (V.status !== "nofn" || !fnsOf(g).length)
+    && (!q || (g.name + " " + g.place + " " + g.note).toLowerCase().includes(q) || qd.length > 2 && g.mobile.includes(qd)));
+}
+function render() {
+  document.title = (S.settings.title || "Wedding") + " | Guest List";
+  $("#title").textContent = S.settings.title || "Wedding Guest List";
+  $("#who").innerHTML = DEMO ? `<label>Signed in as <select id="demoUser" aria-label="Demo user">${S.members.map(m => `<option value="${m.user_id}" ${m.user_id === S.me.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>`
+    : `<span>${esc(memberName(S.me.id))}</span><button data-act="logout">Sign out</button>`;
+  $$("#nav button").forEach(b => b.dataset.v === V.tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  ({ guests: vGuests, summary: vSummary, setup: vSetup, log: vLog })[V.tab]();
+}
+function tickets() {
+  return `<div class="tickets">${S.functions.map(f => { const s = stats(f); return `<button class="ticket" style="${fnColor(f.id)}" data-act="fn" data-id="${f.id}" aria-pressed="${V.fn === f.id}"><span class="n">${esc(f.name)}</span><b>${s.total}</b><small>${s.total === 1 ? "person" : "people"}, ${s.guests} ${s.guests === 1 ? "entry" : "entries"}</small><small>${esc(fmtDate(f.event_date)) || "Date not set"}</small></button>`; }).join("")}</div>`;
+}
+function vGuests() {
+  $("#main").innerHTML = tickets() + `
+  <input id="q" type="search" placeholder="Search by name, mobile or place" aria-label="Search" value="${esc(V.q)}">
+  <div class="filters">
+    <select id="fby" aria-label="Added by">${opts(S.members.map(m => [m.user_id, m.name]), V.by, "Added by: All")}</select>
+    <select id="fcat" aria-label="Group">${opts(CATS, V.cat, "All groups")}</select>
+    <select id="fst" aria-label="Status">${opts([["unsent", "Not sent"], ["sent", "Sent"], ["nomobile", "No mobile number"], ["nofn", "No function"], ["deleted", "Deleted"]], V.status, "All statuses")}</select>
+  </div>
+  <div class="row meta" style="margin-bottom:6px"><span id="cnt" class="grow"></span><button class="btn txt" data-act="csv">Download for Excel (CSV)</button></div>
+  <ul class="list" id="list"></ul><button class="btn pri fab" data-act="add">+ Add guest</button>`;
+  drawList();
+}
+function drawList() {
+  const L = filtered(); $("#cnt").textContent = `${L.length} ${L.length === 1 ? "entry" : "entries"}`;
+  $("#list").innerHTML = L.map(g => `<li><button class="g" data-act="open" data-id="${g.id}">
+    <span class="nm">${esc(g.name)}</span><span class="st ${g.sent_at ? "ok" : ""}">${g.deleted_at ? "Deleted" : g.sent_at ? "✓ Sent" : "Not sent"}</span>
+    <span class="meta">${esc([g.place, g.category, showPhone(g.mobile) || "No mobile number"].filter(Boolean).join(" · "))}</span><span class="meta">${esc(memberName(g.created_by))}</span>
+    <span class="pills">${fnsOf(g).map(f => `<span class="pill ${g.invites[f.id].r}" style="${fnColor(f.id)}">${esc(f.name)} ${g.invites[f.id].n}</span>`).join("") || `<span class="meta">No function selected</span>`}</span></button></li>`).join("")
+    || `<li class="empty">${S.guests.length ? "No guests match these filters." : "No guests yet. Select “+ Add guest” to begin."}</li>`;
+}
+function vSummary() {
+  const L = live(), F = S.functions.map(f => [f, stats(f)]);
+  const dims = { place: ["Place", g => g.place.trim() || "Not specified"], category: ["Group", g => g.category || "Not specified"], side: ["Side", g => g.side || "Not specified"], by: ["Added by", g => memberName(g.created_by)] };
+  const groups = new Map(); for (const g of L) { const raw = dims[V.dim][1](g), k = raw.toLowerCase(); if (!groups.has(k)) groups.set(k, [raw, []]); groups.get(k)[1].push(g); }
+  const line = (label, k, c = "") => `<tr class="${c}"><td>${label}</td>${F.map(([, s]) => `<td>${s[k]}</td>`).join("")}</tr>`;
+  $("#main").innerHTML = tickets() + `
+  <section class="panel"><h2>Estimate by function</h2>
+    <label class="f" style="max-width:340px">Expected attendance among awaiting replies (%)<input id="pct" type="number" min="0" max="100" inputmode="numeric" value="${V.pct}"></label>
+    <div class="scroll" style="margin-top:10px"><table><thead><tr><th></th>${F.map(([f]) => `<th>${esc(f.name)}</th>`).join("")}</tr></thead><tbody>
+    ${line("Guest entries", "guests")}${line("People invited", "total")}${line("Attending", "yes")}${line("Not attending", "no")}${line("Awaiting reply", "pending")}
+    <tr><td>Jain meals</td>${S.functions.map(f => `<td>${L.reduce((a, g) => { const i = g.invites?.[f.id]; return a + (i && i.r !== "no" ? Math.min(g.jain, i.n) : 0); }, 0)}</td>`).join("")}</tr>
+    ${line("Estimated attendance", "est", "est")}</tbody></table></div>
+    <p class="meta" style="margin-bottom:0">Accommodation required: ${L.reduce((a, g) => a + g.stay, 0)}. Invitations not yet sent: ${L.filter(g => !g.sent_at).length}.</p></section>
+  <section class="panel"><div class="row" style="margin-bottom:8px"><h2 class="grow" style="margin:0">Breakdown</h2><select id="dim" style="width:auto" aria-label="Breakdown by">${Object.entries(dims).map(([k, v]) => `<option value="${k}" ${k === V.dim ? "selected" : ""}>${v[0]}</option>`).join("")}</select></div>
+    <div class="scroll"><table><thead><tr><th>${dims[V.dim][0]}</th><th>Entries</th>${S.functions.map(f => `<th>${esc(f.name)}</th>`).join("")}</tr></thead><tbody>
+    ${[...groups.values()].sort((a, b) => b[1].length - a[1].length).map(([k, l]) => `<tr><td>${esc(k)}</td><td>${l.length}</td>${S.functions.map(f => `<td>${stats(f, l).total}</td>`).join("")}</tr>`).join("")}</tbody></table></div></section>`;
+}
+function vSetup() {
+  $("#main").innerHTML = `
+  <section class="panel"><h2>Functions</h2>${S.functions.map(f => `<div class="item"><div><h3 style="${fnColor(f.id)};color:var(--c)">${esc(f.name)}</h3><div class="meta">${esc([fmtDate(f.event_date) || "Date not set", f.event_time, f.venue].filter(Boolean).join(" · "))}</div></div><button class="btn" data-act="editFn" data-id="${f.id}">Edit</button></div>`).join("")}
+    <button class="btn" data-act="editFn">+ Add function</button></section>
+  <section class="panel"><h2>Invitation cards</h2><p class="meta" style="margin-top:0">PDF, JPG, PNG or WebP, up to 15 MB. One card can cover more than one function.</p>${S.cards.map(c => `<div class="item"><div><h3>${esc(c.title)}</h3><div class="meta">${esc(S.functions.filter(f => c.function_ids.includes(f.id)).map(f => f.name).join(", ") || "No function selected")} · <a href="${esc(db.url(c.path))}" target="_blank" rel="noopener">View file</a></div></div><button class="btn" data-act="editCard" data-id="${c.id}">Edit</button></div>`).join("")}
+    <button class="btn" data-act="editCard">+ Upload card</button></section>
+  <form class="panel" id="setForm"><h2>WhatsApp message</h2><div style="display:grid;gap:12px">
+    <label class="f">Title shown in the app<input name="title" value="${esc(S.settings.title)}"></label>
+    <label class="f">Message<textarea name="message" rows="10">${esc(S.settings.message)}</textarea></label>
+    <div class="meta">{name} = guest name, {functions} = functions the guest is invited to, {links} = invitation card links</div><button class="btn pri">Save message</button></div></form>`;
+}
+const FIELD = { name: "Name", mobile: "Mobile", place: "Place", side: "Side", category: "Group", jain: "Jain meals", stay: "Accommodation", note: "Notes", event_date: "Date", event_time: "Time", venue: "Venue", title: "Title", message: "Message", function_ids: "Functions", path: "File", sort: "Order" };
+const fnName = id => S.functions.find(f => f.id === id)?.name || "Deleted function";
+function describe(l) {
+  const out = [];
+  for (const [k, [a, b]] of Object.entries(l.changes || {})) {
+    if (k === "deleted_at" || k === "file_name" || k === "mime") continue;
+    if (k === "sent_at") out.push(b ? "Marked as sent" : "Marked as not sent");
+    else if (k === "invites") for (const id of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) {
+      const x = a?.[id], y = b?.[id]; if (JSON.stringify(x) === JSON.stringify(y)) continue;
+      const t = v => v ? `${v.n} ${v.n === 1 ? "person" : "people"}, ${RS[v.r] || ""}` : "not invited"; out.push(`${fnName(id)}: ${t(x)} → ${t(y)}`);
+    } else if (k === "function_ids") out.push("Functions: " + (b || []).map(fnName).join(", "));
+    else if (k === "message" || k === "path") out.push(FIELD[k] + " updated");
+    else out.push(`${FIELD[k] || k}: ${a === "" || a == null ? "blank" : a} → ${b === "" || b == null ? "blank" : b}`);
+  }
+  return out;
+}
+const ACT = { insert: "added", update: "updated", delete: "deleted", restore: "restored" }, ENT = { guests: "", functions: "function ", cards: "card ", settings: "settings " };
+const logRow = (l, link) => `<li class="log ${l.action === "delete" ? "del" : ""}"><b>${esc(l.user_name)}</b> ${ACT[l.action] || esc(l.action)} ${ENT[l.entity] ?? ""}<b>${esc(l.label)}</b><div class="ch">${describe(l).map(esc).join("<br>")}</div><div class="row meta">${esc(fmtAt(l.at))}${link && l.entity === "guests" ? `<button class="btn txt" data-act="open" data-id="${esc(l.entity_id)}">View guest</button>` : ""}</div></li>`;
+async function vLog() {
+  $("#main").innerHTML = `<section class="panel"><div class="row"><h2 class="grow" style="margin:0">Activity history</h2><select id="lby" style="width:auto" aria-label="Person">${opts(S.members.map(m => [m.user_id, m.name]), V.logBy, "Everyone")}</select></div></section><ul class="list" id="loglist"><li class="empty">Loading…</li></ul>`;
+  try {
+    const L = await db.log({ by: V.logBy, limit: V.logLimit }); if (V.tab !== "log" || !$("#loglist")) return;
+    $("#loglist").innerHTML = L.map(l => logRow(l, true)).join("") + (L.length >= V.logLimit ? `<li class="empty"><button class="btn" data-act="more">Show older activity</button></li>` : "") || `<li class="empty">No activity yet.</li>`;
+  } catch (e) { fail(e); }
+}
+
+/* ------------------------------ Guest form ------------------------------ */
+function guestForm(id, saved) {
+  const g = S.guests.find(x => x.id === id), base = g || { name: "", mobile: "", place: saved?.place || "", side: saved?.side || "", category: saved?.category || "", invites: Object.fromEntries(Object.entries(saved?.invites || {}).map(([k, v]) => [k, { n: v.n, r: "pending" }])), jain: 0, stay: 0, note: "" };
+  const places = [...new Set(live().map(x => x.place).filter(Boolean))].sort(), def = Math.max(1, ...Object.values(base.invites).map(i => i.n));
+  const d = openDlg(`<form id="gform" novalidate>${head(g ? "Edit guest" : "Add guest")}<div class="db">
+    ${saved ? `<div class="note">${esc(saved.name)} has been saved. Place, group, side and functions are carried over from the previous entry.</div>` : ""}
+    <label class="f">Guest name<input name="name" value="${esc(base.name)}" autocomplete="off" required></label>
+    <div><label class="f">Mobile no.<input name="mobile" type="tel" value="${esc(g && g.mobile ? (g.mobile.startsWith("91") && g.mobile.length === 12 ? g.mobile.slice(2) : "+" + g.mobile) : "")}" autocomplete="off" placeholder="10 digits, or +1… for international"></label>
+      ${"contacts" in navigator && "ContactsManager" in window ? `<button type="button" class="btn txt" data-act="pick">Choose from phone contacts</button>` : ""}</div>
+    <label class="f">Place (city / town)<input name="place" list="places" value="${esc(base.place)}" autocomplete="off"></label><datalist id="places">${places.map(p => `<option value="${esc(p)}">`).join("")}</datalist>
+    <div class="two"><label class="f">Group<select name="category">${opts(CATS, base.category, "Select")}</select></label><label class="f">Side<select name="side">${opts(SIDES, base.side, "Select")}</select></label></div>
+    <div><h3>Invited functions</h3><div class="meta">Enter the number of people invited to each function</div>
+      ${S.functions.map(f => { const i = base.invites[f.id]; return `<div class="fn" style="${fnColor(f.id)}"><label><input type="checkbox" data-fn="${f.id}" ${i ? "checked" : ""}><span>${esc(f.name)}</span></label><span class="step"><button type="button" data-act="dec" aria-label="${esc(f.name)} decrease people">−</button><input type="number" inputmode="numeric" min="1" max="999" data-n="${f.id}" value="${i ? i.n : def}" aria-label="${esc(f.name)} number of people"><button type="button" data-act="inc" aria-label="${esc(f.name)} increase people">+</button></span></div>`; }).join("")}</div>
+    <div class="two"><label class="f">Jain meals (people)<input name="jain" type="number" inputmode="numeric" min="0" value="${base.jain}"></label><label class="f">Accommodation (people)<input name="stay" type="number" inputmode="numeric" min="0" value="${base.stay}"></label></div>
+    <label class="f">Notes<input name="note" value="${esc(base.note)}" autocomplete="off"></label>
+    <div id="gerr" role="alert"></div></div>
+    <div class="df">${g ? "" : `<button class="btn" value="next">Save and add another</button>`}<button class="btn pri" value="done">Save</button></div></form>`);
+  const form = $("#gform", d); let accepted = "";
+  const lastN = { v: def };
+  form.addEventListener("input", e => { if (e.target.dataset.n) { lastN.v = +e.target.value || 1; $(`[data-fn="${e.target.dataset.n}"]`, form).checked = true; } });
+  form.addEventListener("change", e => { if (e.target.dataset.fn && e.target.checked) $(`[data-n="${e.target.dataset.fn}"]`, form).value = lastN.v; });
+  if (!g) form.elements.name.focus();
+  form.onsubmit = async e => {
+    e.preventDefault(); const fd = new FormData(form), get = k => String(fd.get(k) || "").trim(), mode = e.submitter?.value, box = $("#gerr", form);
+    const show = m => { box.innerHTML = `<div class="err">${esc(m)}</div>`; box.scrollIntoView({ block: "nearest" }); };
+    const row = { name: get("name"), mobile: phone(get("mobile")), place: get("place"), side: get("side"), category: get("category"), jain: Math.max(0, parseInt(get("jain")) || 0), stay: Math.max(0, parseInt(get("stay")) || 0), note: get("note"), invites: {} };
+    if (!row.name) return show("Enter the guest name.");
+    if (row.mobile && !phoneOk(row.mobile)) return show("Enter a valid mobile number: 10 digits for India, or + and the country code for international numbers.");
+    for (const f of S.functions) if ($(`[data-fn="${f.id}"]`, form).checked) row.invites[f.id] = { n: Math.min(999, Math.max(1, parseInt($(`[data-n="${f.id}"]`, form).value) || 1)), r: g?.invites[f.id]?.r || "pending" };
+    const key = row.mobile + "|" + row.name.toLowerCase() + "|" + row.place.toLowerCase();
+    const dup = live().find(x => x.id !== id && (row.mobile && x.mobile === row.mobile || x.name.trim().toLowerCase() === row.name.toLowerCase() && x.place.trim().toLowerCase() === row.place.toLowerCase()));
+    if (dup && accepted !== key) { accepted = key; return show(`Possible duplicate: ${dup.name}, ${dup.place || "no place"}, added by ${memberName(dup.created_by)}. If this is a different guest, select Save again.`); }
+    const bs = $$(".df button", form); bs.forEach(b => b.disabled = true);
+    try {
+      const r = g ? await db.update("guests", id, row, g.updated_at) : await db.insert("guests", row);
+      await refresh().catch(console.error);
+      if (mode === "next") guestForm(null, r); else if (g) guestView(id); else { $("#dlg").close(); toast(`${r.name} has been saved`); }
+    } catch (err) {
+      bs.forEach(b => b.disabled = false);
+      if (err.conflict) { await refresh().catch(() => { }); show("Someone else updated this guest while you were editing. Close this form, open the guest again and re-enter your changes."); }
+      else { fail(err); show("Changes were not saved. Check your connection and select Save again."); }
+    }
+  };
+}
+
+/* ------------------------------ Guest view + share ------------------------------ */
+const blobs = new Map();
+function getFile(c) {
+  if (!blobs.has(c.path)) blobs.set(c.path, fetch(db.url(c.path)).then(r => { if (!r.ok) throw new Error("file"); return r.blob(); })
+    .then(b => new File([b], c.title.replace(/[^\p{L}\p{M}\p{N} _-]/gu, "") + "." + (TYPES[c.mime] || "pdf"), { type: c.mime })).catch(e => { blobs.delete(c.path); throw e; }));
+  return blobs.get(c.path);
+}
+function messageFor(g, cards) {
+  const v = { name: g.name, functions: fnsOf(g).map(f => "• " + [f.name, fmtDate(f.event_date), f.event_time, f.venue].filter(Boolean).join(", ")).join("\n"), links: cards.map(c => `${c.title}: ${db.url(c.path)}`).join("\n") };
+  return S.settings.message.replace(/\{(name|functions|links)\}/g, (_, k) => v[k]).trim();
+}
+async function guestView(id) {
+  const g = S.guests.find(x => x.id === id); if (!g) return toast("Guest not found.");
+  const cs = cardsOf(g), missing = fnsOf(g).filter(f => !cs.some(c => c.function_ids.includes(f.id)));
+  const d = openDlg(`${head(g.name)}<div class="db" data-guest="${g.id}">
+    ${g.deleted_at ? `<div class="err">This guest has been deleted.</div><button class="btn pri" data-act="restore" data-id="${g.id}">Restore guest</button>` : ""}
+    <div>${g.mobile ? `<a href="tel:+${g.mobile}">${esc(showPhone(g.mobile))}</a>` : "No mobile number"}<div class="meta">${esc([g.place, g.category, g.side].filter(Boolean).join(" · "))}</div>
+    <div class="meta">${esc([g.jain ? g.jain + " Jain meals" : "", g.stay ? "Accommodation for " + g.stay : "", g.note].filter(Boolean).join(" · "))}</div></div>
+    ${g.deleted_at ? "" : `<div><h3>Invited functions</h3>${fnsOf(g).map(f => `<div class="fn" style="${fnColor(f.id)}"><label for="r${f.id}">${esc(f.name)}: ${g.invites[f.id].n} ${g.invites[f.id].n === 1 ? "person" : "people"}</label><select id="r${f.id}" data-rsvp="${f.id}">${Object.entries(RS).map(([k, t]) => `<option value="${k}" ${g.invites[f.id].r === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>`).join("") || `<div class="note">No function selected. Select “Edit” to choose functions.</div>`}</div>
+    <div class="share"><h3>Send invitation on WhatsApp</h3>
+      ${cs.map(c => `<label class="ck"><input type="checkbox" data-card="${c.id}" checked><span class="grow">${esc(c.title)}</span><a href="${esc(db.url(c.path))}" target="_blank" rel="noopener">View</a></label>`).join("")}
+      ${missing.length ? `<div class="note">${esc(missing.map(f => f.name).join(", "))}: invitation card not uploaded yet.</div>` : ""}
+      <button class="btn wa" data-act="wa" data-id="${g.id}" ${g.mobile && fnsOf(g).length ? "" : "disabled"}>Open chat with card link</button>
+      <button class="btn" id="fileBtn" data-act="file" data-id="${g.id}" ${cs.length ? "disabled" : "hidden"}>Preparing file…</button>
+      ${cs.length ? `<div class="meta">“Open chat” goes directly to this guest. If you send the file instead, you will need to select the guest in WhatsApp.</div>` : ""}
+      <label class="ck"><input type="checkbox" data-sent ${g.sent_at ? "checked" : ""}><span>Invitation sent${g.sent_at ? ` (${esc(memberName(g.sent_by))}, ${esc(fmtAt(g.sent_at))})` : ""}</span></label></div>`}
+    <div class="meta">Added by <b>${esc(memberName(g.created_by))}</b>, ${esc(fmtAt(g.created_at))}. Last updated by <b>${esc(memberName(g.updated_by))}</b></div>
+    <details><summary>Guest history</summary><ul class="list" id="ghist" style="margin-top:8px"></ul></details></div>
+    ${g.deleted_at ? "" : `<div class="df"><button class="btn" data-act="del" data-id="${g.id}">Delete</button><button class="btn pri" data-act="edit" data-id="${g.id}">Edit</button></div>`}`);
+  $("details", d).addEventListener("toggle", async e => { if (e.target.open) try { $("#ghist").innerHTML = (await db.log({ entity: id, limit: 100 })).map(l => logRow(l)).join(""); } catch (x) { fail(x); } });
+  if (cs.length && !g.deleted_at) Promise.all(cs.map(getFile)).then(() => 1, () => 0).then(ok => {
+    const b = $("#fileBtn"); if (!b || b.dataset.id !== id) return;
+    b.disabled = !ok; b.textContent = !ok ? "File could not be loaded" : canShareFiles() ? "Send file (PDF / image)" : "Download file";
+  });
+}
+const canShareFiles = () => { try { return !!navigator.canShare?.({ files: [new File(["x"], "x.png", { type: "image/png" })] }); } catch { return false; } };
+const chosen = g => { const on = new Set($$("[data-card]:checked").map(x => x.dataset.card)); return cardsOf(g).filter(c => on.has(c.id)); };
+async function saveGuest(id, patch) { const g = S.guests.find(x => x.id === id); await db.update("guests", id, patch, g.updated_at); await refresh(); }
+async function askSent(g) {
+  if (g.sent_at || !$("#dlg").open) return;
+  if (await ask(`Was the invitation sent to ${g.name}?`, "Yes, sent")) { await saveGuest(g.id, { sent_at: new Date().toISOString() }); guestView(g.id); }
+}
+
+/* ------------------------------ Function + card forms ------------------------------ */
+function fnForm(id) {
+  const f = S.functions.find(x => x.id === id) || { name: "", event_date: "", event_time: "", venue: "" };
+  openDlg(`<form id="fform">${head(id ? "Edit function" : "Add function")}<div class="db">
+    <label class="f">Function name<input name="name" required value="${esc(f.name)}"></label>
+    <div class="two"><label class="f">Date<input name="event_date" type="date" value="${esc(f.event_date)}"></label><label class="f">Time<input name="event_time" placeholder="7:00 PM" value="${esc(f.event_time)}"></label></div>
+    <label class="f">Venue<input name="venue" value="${esc(f.venue)}"></label></div>
+    <div class="df">${id ? `<button type="button" class="btn" data-act="delFn" data-id="${id}">Delete</button>` : ""}<button class="btn pri">Save</button></div></form>`);
+  $("#fform").onsubmit = e => submit(e, async fd => {
+    const row = { name: fd.get("name").trim(), event_date: fd.get("event_date") || null, event_time: fd.get("event_time").trim(), venue: fd.get("venue").trim() };
+    id ? await db.update("functions", id, row) : await db.insert("functions", { ...row, sort: Math.max(0, ...S.functions.map(x => x.sort)) + 1 });
+  });
+}
+function cardForm(id) {
+  const c = S.cards.find(x => x.id === id) || { title: "", function_ids: [] };
+  openDlg(`<form id="cform">${head(id ? "Edit card" : "Upload card")}<div class="db">
+    <label class="f">Card name<input name="title" required placeholder="Wedding Invitation" value="${esc(c.title)}"></label>
+    <label class="f">${id ? "Replacement file (optional)" : "File (PDF, JPG, PNG or WebP)"}<input name="file" type="file" accept="${Object.keys(TYPES).join(",")}" ${id ? "" : "required"}></label>
+    <div><h3>Functions covered by this card</h3>${S.functions.map(f => `<label class="ck"><input type="checkbox" name="fn" value="${f.id}" ${c.function_ids.includes(f.id) ? "checked" : ""}>${esc(f.name)}</label>`).join("")}</div>
+    <div class="err" id="cerr" role="alert" hidden></div></div>
+    <div class="df">${id ? `<button type="button" class="btn" data-act="delCard" data-id="${id}">Delete</button>` : ""}<button class="btn pri">Save</button></div></form>`);
+  $("#cform").onsubmit = e => {
+    const fd = new FormData(e.target), file = fd.get("file"), has = file && file.size, er = m => { e.preventDefault(); const x = $("#cerr"); x.hidden = false; x.textContent = m; };
+    if (!fd.getAll("fn").length) return er("Select at least one function.");
+    if (has && !TYPES[file.type]) return er("Only PDF, JPG, PNG or WebP files are supported.");
+    if (has && file.size > MAX_FILE) return er("The file must be 15 MB or smaller.");
+    submit(e, async () => {
+      const row = { title: fd.get("title").trim(), function_ids: fd.getAll("fn") };
+      if (has) Object.assign(row, { path: await db.upload(file), file_name: file.name, mime: file.type });
+      id ? await db.update("cards", id, row) : await db.insert("cards", row);
+      // Keep the previous file so that links already sent to guests continue to work.
+    });
+  };
+}
+async function submit(e, fn) {
+  e.preventDefault(); const b = $$("button", e.target); const fd = new FormData(e.target); b.forEach(x => x.disabled = true);
+  try { await fn(fd); await refresh(); $("#dlg").close(); toast("Changes saved"); } catch (x) { fail(x); } finally { b.forEach(x => x.disabled = false); }
+}
+function csv() {
+  const q = v => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
+  const rows = [["Name", "Mobile", "Place", "Group", "Side", ...S.functions.flatMap(f => [f.name + " - People", f.name + " - Reply"]), "Jain meals", "Accommodation", "Invitation", "Notes", "Added by", "Added on"],
+  ...filtered().map(g => [g.name, showPhone(g.mobile), g.place, g.category, g.side, ...S.functions.flatMap(f => { const i = g.invites[f.id]; return i ? [i.n, RS[i.r]] : ["", ""]; }), g.jain, g.stay, g.sent_at ? "Sent" : "Not sent", g.note, memberName(g.created_by), fmtAt(g.created_at)])];
+  download(new Blob(["\ufeff" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv" }), "Guest list.csv");
+}
+function download(b, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+
+/* ------------------------------ Actions ------------------------------ */
+const A = {
+  tab(b) { V.tab = b.dataset.v; render(); scrollTo(0, 0); },
+  fn(b) { V.fn = V.fn === b.dataset.id ? "" : b.dataset.id; V.tab = "guests"; render(); },
+  add() { guestForm(); }, open(b) { return guestView(b.dataset.id); }, edit(b) { guestForm(b.dataset.id); }, close() { $("#dlg").close(); }, csv,
+  more() { V.logLimit += 200; vLog(); }, editFn(b) { fnForm(b.dataset.id); }, editCard(b) { cardForm(b.dataset.id); },
+  inc(b) { step(b, 1); }, dec(b) { step(b, -1); },
+  async pick() { const [c] = await navigator.contacts.select(["name", "tel"]); if (!c) return; const f = $("#gform").elements; if (c.name?.[0]) f.name.value = c.name[0]; if (c.tel?.[0]) f.mobile.value = c.tel[0]; },
+  async del(b) { const g = S.guests.find(x => x.id === b.dataset.id); if (await ask(`Delete ${g.name} from the guest list? You can restore this guest later using the “Deleted” filter.`, "Delete")) { await saveGuest(g.id, { deleted_at: new Date().toISOString() }); $("#dlg").close(); toast("Guest deleted"); } },
+  async restore(b) { await saveGuest(b.dataset.id, { deleted_at: null }); guestView(b.dataset.id); },
+  async delFn(b) { const f = S.functions.find(x => x.id === b.dataset.id), n = live().filter(g => g.invites?.[f.id]).length; if (await ask(`Delete the function “${f.name}”? It has ${n} guest ${n === 1 ? "entry" : "entries"}. This cannot be undone.`, "Delete")) { await db.remove("functions", f.id); if (V.fn === f.id) V.fn = ""; await refresh(); $("#dlg").close(); } },
+  async delCard(b) { const c = S.cards.find(x => x.id === b.dataset.id); if (await ask(`Delete the card “${c.title}”? Links already sent to guests will stop working. This cannot be undone.`, "Delete")) { await db.remove("cards", c.id); await db.removeFile(c.path).catch(console.error); await refresh(); $("#dlg").close(); } },
+  wa(b) { const g = S.guests.find(x => x.id === b.dataset.id); window.open(`https://wa.me/${g.mobile}?text=${encodeURIComponent(messageFor(g, chosen(g)))}`, "_blank", "noopener"); return askSent(g); },
+  async file(b) {
+    const g = S.guests.find(x => x.id === b.dataset.id), cs = chosen(g); if (!cs.length) return toast("Select at least one card.");
+    const files = await Promise.all(cs.map(getFile));
+    if (canShareFiles()) { try { await navigator.share({ files }); } catch (e) { if (e.name === "AbortError") return; throw e; } } else files.forEach(f => download(f, f.name));
+    return askSent(g);
+  },
+  async logout() { await db.signOut(); location.reload(); }
+};
+function step(b, k) { const i = $("input", b.parentElement); i.value = Math.min(999, Math.max(1, (+i.value || 1) + k)); i.dispatchEvent(new Event("input", { bubbles: true })); }
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
+  try { await A[b.dataset.act]?.(b); } catch (x) { fail(x); }
+});
+document.addEventListener("input", e => { if (e.target.id === "q") { V.q = e.target.value; drawList(); } });
+document.addEventListener("change", async e => {
+  const t = e.target, m = { fby: "by", fcat: "cat", fst: "status" }[t.id];
+  try {
+    if (m) { V[m] = t.value; drawList(); }
+    else if (t.id === "dim") { V.dim = t.value; vSummary(); }
+    else if (t.id === "pct") { V.pct = Math.min(100, Math.max(0, +t.value || 0)); vSummary(); }
+    else if (t.id === "lby") { V.logBy = t.value; vLog(); }
+    else if (t.id === "demoUser") { db.setUser(t.value); S.me = { id: t.value }; render(); }
+    else if (t.dataset.rsvp || "sent" in t.dataset) {
+      const id = t.closest("[data-guest]").dataset.guest, g = S.guests.find(x => x.id === id);
+      try { await saveGuest(id, t.dataset.rsvp ? { invites: { ...g.invites, [t.dataset.rsvp]: { ...g.invites[t.dataset.rsvp], r: t.value } } } : { sent_at: t.checked ? new Date().toISOString() : null }); toast("Changes saved"); }
+      finally { guestView(id); }
+    }
+  } catch (x) { fail(x); }
+});
+document.addEventListener("submit", e => { if (e.target.id === "setForm") { submit(e, fd => db.update("settings", 1, { title: fd.get("title").trim(), message: fd.get("message") })); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S.me && !DEMO) refreshSoon(); });
+
+/* ------------------------------ Start ------------------------------ */
+async function enter(user) {
+  S.me = user; const d = await db.load();
+  if (!d.members.some(m => m.user_id === user.id)) { S.me = null; await db.signOut(); throw new Error("This account does not have access to the guest list. See step 3 in the README."); }
+  Object.assign(S, d); $("#login").hidden = true; $("#main").hidden = $("#nav").hidden = false; render(); db.listen(refreshSoon);
+}
+function loginErr(m) { $("#login").hidden = false; const x = $("#loginErr"); x.hidden = !m; x.textContent = m || ""; }
+(async () => {
+  const cfg = window.GUEST_CONFIG || {};
+  if (!cfg.url || !cfg.key) { DEMO = true; $("#demo").hidden = false; db = demoStore(); await db.seed(); return enter({ id: "u1" }); }
+  let role = ""; try { role = JSON.parse(atob(cfg.key.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).role; } catch { }
+  if (cfg.key.startsWith("sb_secret_") || role === "service_role") return loginErr("config.js contains a SECRET key. Remove it immediately, replace that key in Supabase, and use the publishable key instead.");
+  try {
+    await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"; s.integrity = "sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p"; s.crossOrigin = "anonymous"; s.onload = ok; s.onerror = () => no(new Error("Unable to connect. Check your internet connection and reload the page.")); document.head.append(s); });
+    db = supaStore(cfg);
+    $("#login form").onsubmit = async e => {
+      e.preventDefault(); const b = $("button", e.target), f = new FormData(e.target); b.disabled = true; loginErr("");
+      try { await enter(await db.signIn(f.get("email").trim(), f.get("password"))); }
+      catch (x) { console.error(x); loginErr(/invalid login/i.test(x.message) ? "Incorrect email or password." : x.message); } finally { b.disabled = false; }
+    };
+    const u = await db.session(); if (u) await enter(u); else loginErr("");
+  } catch (x) { console.error(x); loginErr(x.message); }
+})();
+</script>
+</body>
+</html>

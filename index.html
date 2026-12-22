@@ -148,6 +148,7 @@ body[data-tab=login]>header{display:none}
 @media(min-width:760px){.filters{grid-template-columns:repeat(4,1fr)}.tickets{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.ticket{padding:24px 16px 14px}.ticket b{font-size:42px}.g{padding-inline:18px}}
 .tickets.money{grid-template-columns:repeat(2,1fr)}.ticket b.mny{font:600 clamp(19px,5.6vw,28px)/1.1 "Mukta Vaani",system-ui,sans-serif;overflow-wrap:anywhere}
 @media(min-width:760px){.tickets.money{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}}
+.seg.three{grid-template-columns:repeat(3,1fr)}.cimg{display:block;width:min(100%,360px);margin:0 auto;border-radius:6px;box-shadow:0 4px 18px #33141c40}.cimg[hidden]{display:none}
 </style>
 </head>
 <body data-tab="login">
@@ -416,7 +417,7 @@ function vGuests() {
   <div class="filters">
     <select id="fby" aria-label="Added by">${opts(S.members.map(m => [m.user_id, m.name]), V.by, "Added by: All")}</select>
     <select id="fcat" aria-label="Category">${opts(cats(), V.cat, "All categories")}</select>
-    <select id="fst" aria-label="Status">${opts([["noreply", "RSVP not confirmed"], ["rsvp", "RSVP confirmed"], ["hotel", "Hotel required"], ["unsent", "Invitation not sent"], ["sent", "Invitation sent"], ["dup", "Possible duplicates"], ["nocard", "Invitation card missing"], ["nomobile", "No mobile number"], ["nofn", "No function"], ["deleted", "Deleted"]], V.status, "All statuses")}</select>
+    <select id="fst" aria-label="Status">${opts([["noreply", "RSVP not confirmed"], ["rsvp", "RSVP confirmed"], ["hotel", "Hotel required"], ["unsent", "Invitation not sent"], ["sent", "Invitation sent"], ["dup", "Possible duplicates"], ["nocard", "No uploaded card"], ["nomobile", "No mobile number"], ["nofn", "No function"], ["deleted", "Deleted"]], V.status, "All statuses")}</select>
     <select id="fsort" aria-label="Sort by"><option value="serial">Sort: Serial no.</option><option value="name" ${V.sort === "name" ? "selected" : ""}>Sort: Name</option></select>
   </div>
   <div class="row meta" style="margin-bottom:6px"><span id="cnt" class="grow"></span><button class="btn txt" data-act="imp">Import Excel</button><button class="btn txt" data-act="csv">Download</button></div>
@@ -452,13 +453,13 @@ function vSummary() {
 function coverage() {
   const m = new Map(); for (const g of live()) { const F = fnsOf(g); if (F.length) { const k = F.map(f => f.id).join(); m.set(k, { F, n: (m.get(k)?.n || 0) + 1 }); } }
   for (const f of S.functions) if (!m.has(f.id)) m.set(f.id, { F: [f], n: 0 });
-  return `<section class="panel"><h2>Who receives which card</h2><p class="meta" style="margin-top:0">Check this before sending invitations.</p>${[...m.values()].sort((a, b) => b.n - a.n).map(({ F, n }) => { const cs = cardsFor(F.map(f => f.id)), miss = F.filter(f => !cs.some(c => c.function_ids.includes(f.id))); return `<div class="item"><div><b>Invited to ${esc(F.map(f => f.name).join(" + "))}${F.length === 1 ? " only" : ""}</b><div class="meta">${n} ${n === 1 ? "guest" : "guests"}</div><div>${cs.length ? "Receives: " + esc(cs.map(c => c.title).join(", ")) : ""}</div>${miss.length ? `<div style="color:#8C1010;font-weight:600">No card for ${esc(miss.map(f => f.name).join(", "))}</div>` : ""}</div></div>`; }).join("")}</section>`;
+  return `<section class="panel"><h2>Who receives which card</h2><p class="meta" style="margin-top:0">Check this before sending invitations.</p>${[...m.values()].sort((a, b) => b.n - a.n).map(({ F, n }) => { const cs = cardsFor(F.map(f => f.id)), miss = F.filter(f => !cs.some(c => c.function_ids.includes(f.id))); return `<div class="item"><div><b>Invited to ${esc(F.map(f => f.name).join(" + "))}${F.length === 1 ? " only" : ""}</b><div class="meta">${n} ${n === 1 ? "guest" : "guests"}</div><div>${cs.length ? "Receives: " + esc(cs.map(c => c.title).join(", ")) : ""}</div>${miss.length ? `<div class="meta">No uploaded card for ${esc(miss.map(f => f.name).join(", "))}. The designed card is used.</div>` : ""}</div></div>`; }).join("")}</section>`;
 }
 function vSetup() {
   $("#main").innerHTML = `
   <section class="panel"><h2>Functions</h2>${S.functions.map(f => `<div class="item"><div><h3 style="${fnColor(f.id)};color:var(--c)">${esc(f.name)}</h3><div class="meta">${esc([fmtDate(f.event_date) || "Date not set", f.event_time, f.venue].filter(Boolean).join(" · "))}</div></div><button class="btn" data-act="editFn" data-id="${f.id}">Edit</button></div>`).join("")}
     <button class="btn" data-act="editFn">+ Add function</button></section>
-  <section class="panel"><h2>Invitation cards</h2><p class="meta" style="margin-top:0">PDF, JPG, PNG or WebP, up to 15 MB. One card can cover more than one function. A card is sent only to guests who are invited to every function on it.</p>${S.cards.map(c => `<div class="item"><div><h3>${esc(c.title)}</h3><div class="meta">${esc(S.functions.filter(f => c.function_ids.includes(f.id)).map(f => f.name).join(", ") || "No function selected")} · <a href="${esc(db.url(c.path))}" target="_blank" rel="noopener">View file</a></div></div><button class="btn" data-act="editCard" data-id="${c.id}">Edit</button></div>`).join("")}
+  <section class="panel"><h2>Uploaded cards (optional)</h2><p class="meta" style="margin-top:0">The app creates a designed invitation card for every guest. Upload a printed card here only if you also want to send its link. PDF, JPG, PNG or WebP, up to 15 MB. One card can cover more than one function. A card is sent only to guests who are invited to every function on it.</p>${S.cards.map(c => `<div class="item"><div><h3>${esc(c.title)}</h3><div class="meta">${esc(S.functions.filter(f => c.function_ids.includes(f.id)).map(f => f.name).join(", ") || "No function selected")} · <a href="${esc(db.url(c.path))}" target="_blank" rel="noopener">View file</a></div></div><button class="btn" data-act="editCard" data-id="${c.id}">Edit</button></div>`).join("")}
     <button class="btn" data-act="editCard">+ Upload card</button></section>
   ${coverage()}
   ${msgPanel()}`;
@@ -556,7 +557,7 @@ function getFile(c) {
 async function guestView(id, keep) {
   const top = keep ? $("#dlg").scrollTop : 0;
   const g = S.guests.find(x => x.id === id); if (!g) return toast("Guest not found.");
-  const missing = noCard(g);
+  
   const d = openDlg(`${head(g.name)}<div class="db" data-guest="${g.id}">
     ${g.deleted_at ? `<div class="err">This guest has been deleted.</div><button class="btn pri" data-act="restore" data-id="${g.id}">Restore guest</button>` : ""}
     <div>${g.mobile ? `<div class="row"><a class="btn" href="tel:+${g.mobile}">Call ${esc(showPhone(g.mobile))}</a><a class="btn" href="https://wa.me/${g.mobile}" target="_blank" rel="noopener">WhatsApp chat</a></div>` : "No mobile number"}<div class="meta">${esc([g.serial_no ? "Sr. no. " + g.serial_no : "", g.category, g.family ? "Total " + g.family : "", g.relation, g.place, g.side].filter(Boolean).join(" · "))}</div>
@@ -565,8 +566,7 @@ async function guestView(id, keep) {
     <div class="two"><label class="f">RSVP confirmed<select data-rsvp><option value="">No</option><option value="1" ${g.rsvp ? "selected" : ""}>Yes</option></select></label><label class="f">Hotel required<select data-hotel>${opts(HOTEL, g.hotel, "Not decided")}</select></label></div>
     <div class="share"><h3>Message on WhatsApp</h3>
       ${stale(g) ? `<div class="note">The invited functions changed after the invitation was sent. Please send it again.</div>` : ""}
-      ${missing.length ? `<div class="err">No suitable card for ${esc(missing.map(f => f.name).join(", "))}.</div>` : ""}
-      <button class="btn wa" data-act="wa" data-id="${g.id}" ${g.mobile ? "" : "disabled"}>Choose language and message</button>
+            <button class="btn wa" data-act="wa" data-id="${g.id}" ${g.mobile ? "" : "disabled"}>Choose language and message</button>
       <label class="ck"><input type="checkbox" data-sent ${isSent(g) ? "checked" : ""}><span>Invitation sent${g.sent_at ? ` (${esc(memberName(g.sent_by))}, ${esc(fmtAt(g.sent_at))})` : ""}</span></label></div>`}
     <div class="meta">Added by <b>${esc(memberName(g.created_by))}</b>, ${esc(fmtAt(g.created_at))}. Last updated by <b>${esc(memberName(g.updated_by))}</b></div>
     <details><summary>Guest history</summary><ul class="list" id="ghist" style="margin-top:8px"></ul></details></div>
@@ -608,12 +608,12 @@ function fnText(f, lang) {
   let date = "";
   if (f.event_date) { const [y, m, d] = f.event_date.split("-").map(Number), t = new Date(y, m - 1, d); date = lang === "gu" ? `તા. ${guNum(d)} ${GU_MONTH[m - 1]} ${guNum(y)}, ${GU_DAY[t.getDay()]}` : t.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); }
   const v = lang === "gu" ? f.venue_gu || f.venue : f.venue;
-  return [`*${lang === "gu" ? fnGu(f) : f.name}*`, date, f.event_time && (lang === "gu" ? "સમય: " + timeGu(f.event_time) : "Time: " + f.event_time), v && (lang === "gu" ? "સ્થળ: " : "Venue: ") + v].filter(Boolean).join("\n");
+  return [`❁ *${lang === "gu" ? fnGu(f) : f.name}*`, date, f.event_time && (lang === "gu" ? "સમય: " + timeGu(f.event_time) : "Time: " + f.event_time), v && (lang === "gu" ? "સ્થળ: " : "Venue: ") + v].filter(Boolean).join("\n");
 }
 const TPL = [
   { id: "invite", name: "Invitation (traditional)", inv: true,
-    gu: "॥ શ્રી ગણેશાય નમઃ ॥\n\n{guest},\nસાદર નમસ્કાર.\n\nશ્રી ગણેશજીની અસીમ કૃપા અને વડીલોના શુભ આશીર્વાદથી ચિ. નચિકેત તથા ચિ. દર્શિનીના શુભ લગ્ન નિરધાર્યાં છે.\n\nઆ મંગલ અવસર નિમિત્તે નીચે જણાવેલ પ્રસંગે પધારી, નવદંપતીને શુભાશિષ પાઠવવા આપને અમારું ભાવભર્યું આમંત્રણ છે.\n\n{functions}\n\nઆમંત્રણ પત્રિકા:\n{links}\n\nઆપની ઉપસ્થિતિ અમારા આનંદમાં અભિવૃદ્ધિ કરશે.\n\nદર્શનાભિલાષી,\n{host}",
-    en: "{guest},\n\nWith the blessings of Lord Ganesha and our elders, we are delighted to share that Nachiket and Darshini are getting married.\n\nWe request the honour of your presence, and your blessings for the couple, at the following:\n\n{functions}\n\nInvitation card:\n{links}\n\nYour presence will add greatly to our joy.\n\nWith warm regards,\n{host}" },
+    gu: "*॥ શ્રી ગણેશાય નમઃ ॥*\n\n{guest},\nસાદર નમસ્કાર.\n\nશ્રી ગણેશજીની અસીમ કૃપા અને વડીલોના શુભ આશીર્વાદથી\n\n✦ *ચિ. નચિકેત તથા ચિ. દર્શિની* ✦\n\nલગ્નના પવિત્ર બંધને બંધાઈ રહ્યાં છે.\n\nઆ મંગલ અવસર નિમિત્તે નીચે જણાવેલ પ્રસંગે પધારી, નવદંપતીને શુભાશિષ પાઠવવા આપને અમારું ભાવભર્યું આમંત્રણ છે.\n\n{functions}\n\nઆમંત્રણ પત્રિકા:\n{links}\n\nઆપની ઉપસ્થિતિ અમારા આનંદમાં અભિવૃદ્ધિ કરશે.\n\nદર્શનાભિલાષી,\n{host}",
+    en: "{guest},\n\nWith the blessings of Lord Ganesha and our elders, we joyfully announce the wedding of\n\n✦ *Nachiket & Darshini* ✦\n\nWe request the honour of your presence, and your blessings for the couple, at the following:\n\n{functions}\n\nInvitation card:\n{links}\n\nYour presence will add greatly to our joy.\n\nWith warm regards,\n{host}" },
   { id: "short", name: "Invitation (short)", inv: true,
     gu: "{guest},\nસાદર નમસ્કાર.\n\nચિ. નચિકેત તથા ચિ. દર્શિનીના શુભ લગ્ન નિમિત્તે નીચે જણાવેલ પ્રસંગે પધારવા આપને હાર્દિક આમંત્રણ છે.\n\n{functions}\n\nઆમંત્રણ પત્રિકા:\n{links}\n\nઆપ અવશ્ય પધારશો.\n\n{host}",
     en: "{guest},\n\nYou are cordially invited to celebrate the wedding of Nachiket and Darshini with us.\n\n{functions}\n\nInvitation card:\n{links}\n\nWe look forward to welcoming you.\n\n{host}" },
@@ -637,7 +637,7 @@ const templates = () => { const o = S.settings.templates || {}; return [...TPL.m
 /* Titles: a neutral, respectful form is used unless a title has been chosen */
 const TITLE = { mr: ["શ્રી", "Mr."], mrs: ["શ્રીમતી", "Mrs."], couple: ["શ્રી તથા શ્રીમતી", "Mr. & Mrs."], ms: ["કુ.", "Ms."], dr: ["ડૉ.", "Dr."] };
 const TITLE_OPT = [["mr", "Mr. / શ્રી"], ["mrs", "Mrs. / શ્રીમતી"], ["couple", "Mr. & Mrs. / શ્રી તથા શ્રીમતી"], ["ms", "Ms. / કુ."], ["dr", "Dr. / ડૉ."], ["none", "No title"]];
-const W = {}; ("ramesh રમેશ suresh સુરેશ mahesh મહેશ naresh નરેશ dinesh દિનેશ jignesh જીગ્નેશ nilesh નિલેશ mukesh મુકેશ rakesh રાકેશ kamlesh કમલેશ hitesh હિતેશ ritesh રિતેશ paresh પરેશ bhavesh ભાવેશ alpesh અલ્પેશ kalpesh કલ્પેશ shailesh શૈલેશ yogesh યોગેશ jayesh જયેશ haresh હરેશ rajesh રાજેશ brijesh બ્રિજેશ umesh ઉમેશ ganesh ગણેશ pragnesh પ્રજ્ઞેશ mitesh મિતેશ nimesh નિમેશ chirag ચિરાગ vipul વિપુલ nachiket નચિકેત darshini દર્શિની vaidehi વૈદેહી atul અતુલ rahul રાહુલ parth પાર્થ harsh હર્ષ jay જય vijay વિજય sanjay સંજય ajay અજય dhananjay ધનંજય ashok અશોક vinod વિનોદ pramod પ્રમોદ manoj મનોજ anil અનિલ sunil સુનિલ kapil કપિલ nikhil નિખિલ amit અમિત sumit સુમિત rohit રોહિત mohit મોહિત lalit લલિત ankit અંકિત bharat ભરત kiran કિરણ nitin નીતિન bipin બિપીન jatin જતીન ketan કેતન chetan ચેતન hardik હાર્દિક kaushik કૌશિક dipak દીપક deepak દીપક vivek વિવેક pankaj પંકજ girish ગિરીશ manish મનીષ satish સતીષ ashish આશિષ harish હરીશ jagdish જગદીશ raj રાજ yash યશ dev દેવ om ઓમ krunal કૃણાલ kunal કુણાલ tushar તુષાર mayur મયૂર kishor કિશોર manohar મનોહર arvind અરવિંદ govind ગોવિંદ mukund મુકુંદ anand આનંદ milan મિલન rajan રાજન chandrakant ચંદ્રકાંત rajnikant રજનીકાંત shashikant શશિકાંત lakshman લક્ષ્મણ laxman લક્ષ્મણ ram રામ narendra નરેન્દ્ર jitendra જીતેન્દ્ર mahendra મહેન્દ્ર rajendra રાજેન્દ્ર surendra સુરેન્દ્ર hitendra હિતેન્દ્ર upendra ઉપેન્દ્ર bhupendra ભૂપેન્દ્ર dharmendra ધર્મેન્દ્ર virendra વીરેન્દ્ર hemant હેમંત vasant વસંત jayant જયંત prakash પ્રકાશ vikas વિકાસ kailash કૈલાશ pravin પ્રવીણ navin નવીન hansa હંસા bhavna ભાવના jyoti જ્યોતિ jyotsna જ્યોત્સના kokila કોકિલા mina મીના meena મીના rekha રેખા varsha વર્ષા usha ઉષા asha આશા lata લતા gita ગીતા geeta ગીતા nita નીતા sita સીતા rita રીટા smita સ્મિતા sunita સુનિતા kavita કવિતા savita સવિતા sangita સંગીતા pushpa પુષ્પા nayna નયના kalpana કલ્પના ranjan રંજન daksha દક્ષા pratiksha પ્રતીક્ષા diksha દીક્ષા bharti ભારતી aarti આરતી arti આરતી priti પ્રીતિ tejal તેજલ hetal હેતલ sonal સોનલ komal કોમલ payal પાયલ kajal કાજલ sejal સેજલ hiral હિરલ dimpal ડિમ્પલ nisha નિશા pooja પૂજા puja પૂજા neha નેહા sneha સ્નેહા riya રિયા priya પ્રિયા divya દિવ્યા kinjal કિંજલ krupa કૃપા falguni ફાલ્ગુની urmila ઉર્મિલા sharda શારદા saroj સરોજ manjula મંજુલા madhu મધુ rupal રૂપલ alka અલકા ila ઈલા " +
+const W = {}; ("hiren હિરેન ramesh રમેશ suresh સુરેશ mahesh મહેશ naresh નરેશ dinesh દિનેશ jignesh જીગ્નેશ nilesh નિલેશ mukesh મુકેશ rakesh રાકેશ kamlesh કમલેશ hitesh હિતેશ ritesh રિતેશ paresh પરેશ bhavesh ભાવેશ alpesh અલ્પેશ kalpesh કલ્પેશ shailesh શૈલેશ yogesh યોગેશ jayesh જયેશ haresh હરેશ rajesh રાજેશ brijesh બ્રિજેશ umesh ઉમેશ ganesh ગણેશ pragnesh પ્રજ્ઞેશ mitesh મિતેશ nimesh નિમેશ chirag ચિરાગ vipul વિપુલ nachiket નચિકેત darshini દર્શિની vaidehi વૈદેહી atul અતુલ rahul રાહુલ parth પાર્થ harsh હર્ષ jay જય vijay વિજય sanjay સંજય ajay અજય dhananjay ધનંજય ashok અશોક vinod વિનોદ pramod પ્રમોદ manoj મનોજ anil અનિલ sunil સુનિલ kapil કપિલ nikhil નિખિલ amit અમિત sumit સુમિત rohit રોહિત mohit મોહિત lalit લલિત ankit અંકિત bharat ભરત kiran કિરણ nitin નીતિન bipin બિપીન jatin જતીન ketan કેતન chetan ચેતન hardik હાર્દિક kaushik કૌશિક dipak દીપક deepak દીપક vivek વિવેક pankaj પંકજ girish ગિરીશ manish મનીષ satish સતીષ ashish આશિષ harish હરીશ jagdish જગદીશ raj રાજ yash યશ dev દેવ om ઓમ krunal કૃણાલ kunal કુણાલ tushar તુષાર mayur મયૂર kishor કિશોર manohar મનોહર arvind અરવિંદ govind ગોવિંદ mukund મુકુંદ anand આનંદ milan મિલન rajan રાજન chandrakant ચંદ્રકાંત rajnikant રજનીકાંત shashikant શશિકાંત lakshman લક્ષ્મણ laxman લક્ષ્મણ ram રામ narendra નરેન્દ્ર jitendra જીતેન્દ્ર mahendra મહેન્દ્ર rajendra રાજેન્દ્ર surendra સુરેન્દ્ર hitendra હિતેન્દ્ર upendra ઉપેન્દ્ર bhupendra ભૂપેન્દ્ર dharmendra ધર્મેન્દ્ર virendra વીરેન્દ્ર hemant હેમંત vasant વસંત jayant જયંત prakash પ્રકાશ vikas વિકાસ kailash કૈલાશ pravin પ્રવીણ navin નવીન hansa હંસા bhavna ભાવના jyoti જ્યોતિ jyotsna જ્યોત્સના kokila કોકિલા mina મીના meena મીના rekha રેખા varsha વર્ષા usha ઉષા asha આશા lata લતા gita ગીતા geeta ગીતા nita નીતા sita સીતા rita રીટા smita સ્મિતા sunita સુનિતા kavita કવિતા savita સવિતા sangita સંગીતા pushpa પુષ્પા nayna નયના kalpana કલ્પના ranjan રંજન daksha દક્ષા pratiksha પ્રતીક્ષા diksha દીક્ષા bharti ભારતી aarti આરતી arti આરતી priti પ્રીતિ tejal તેજલ hetal હેતલ sonal સોનલ komal કોમલ payal પાયલ kajal કાજલ sejal સેજલ hiral હિરલ dimpal ડિમ્પલ nisha નિશા pooja પૂજા puja પૂજા neha નેહા sneha સ્નેહા riya રિયા priya પ્રિયા divya દિવ્યા kinjal કિંજલ krupa કૃપા falguni ફાલ્ગુની urmila ઉર્મિલા sharda શારદા saroj સરોજ manjula મંજુલા madhu મધુ rupal રૂપલ alka અલકા ila ઈલા " +
   "joshi જોશી patel પટેલ shah શાહ mehta મહેતા trivedi ત્રિવેદી dave દવે bhatt ભટ્ટ pandya પંડ્યા vyas વ્યાસ shukla શુક્લ upadhyay ઉપાધ્યાય acharya આચાર્ય pandit પંડિત rawal રાવલ raval રાવલ thakar ઠાકર thaker ઠાકર jani જાની oza ઓઝા ojha ઓઝા pathak પાઠક purohit પુરોહિત desai દેસાઈ parikh પરીખ modi મોદી gandhi ગાંધી doshi દોશી sheth શેઠ parmar પરમાર solanki સોલંકી chauhan ચૌહાણ rathod રાઠોડ jadeja જાડેજા zala ઝાલા gohil ગોહિલ vaghela વાઘેલા makwana મકવાણા prajapati પ્રજાપતિ panchal પંચાલ mistry મિસ્ત્રી suthar સુથાર soni સોની darji દરજી thakkar ઠક્કર lakhani લાખાણી kothari કોઠારી sanghvi સંઘવી vora વોરા bhavsar ભાવસાર nayak નાયક raj રાજ thakor ઠાકોર chaudhary ચૌધરી chaudhari ચૌધરી patil પાટીલ sharma શર્મા verma વર્મા gupta ગુપ્તા singh સિંહ kansara કંસારા gajjar ગજ્જર limbachiya લીંબાચિયા barot બારોટ gadhvi ગઢવી " +
   "bhai ભાઈ ben બેન kumar કુમાર lal લાલ family પરિવાર parivar પરિવાર and તથા uncle કાકા mama મામા mami મામી kaka કાકા kaki કાકી masi માસી foi ફોઈ fua ફુઆ").split(" ").forEach((w, i, a) => { if (i % 2 === 0) W[w] = a[i + 1]; });
 /* Suggests Gujarati spelling only when every word is known */
@@ -646,11 +646,13 @@ function guessGu(name) {
   const out = name.toLowerCase().replace(/&/g, " and ").replace(/[^a-z ]+/g, " ").trim().split(/\s+/).map(w => { if (W[w]) return W[w]; const m = w.match(/^(.+?)(bhai|ben|kumar|lal)$/); return m && W[m[1]] ? W[m[1]] + W[m[2]] : null; });
   return out.length && out.every(Boolean) ? out.join(" ") : "";
 }
+const TYPED = /^\s*(mr|mrs|miss|ms|dr|shri|shree|smt|kum)\b\.?\s*/i, TYPED_KEY = { mr: "mr", shri: "mr", shree: "mr", mrs: "mrs", smt: "mrs", miss: "ms", ms: "ms", kum: "ms", dr: "dr" };
+const bareName = n => n.replace(TYPED, "") || n;
 const nice = n => n === n.toUpperCase() ? n.toLowerCase().replace(/(^|[\s.&(-])\p{L}/gu, c => c.toUpperCase()) : n;
 function salute(g, lang) {
-  const gu = lang === "gu", name = gu ? g.name_gu || guessGu(g.name) || nice(g.name) : nice(g.name), i = gu ? 0 : 1;
-  const isFamily = /\b(family|parivar)\b|પરિવાર/i.test(name), has = /^\s*(mr|mrs|ms|dr|shri|shree|smt|kum)\b|^\s*(શ્રી|ડૉ|કુ\.|અ\.સૌ)/i.test(name);
-  const auto = !has && !isFamily && /(bhai|kumar|lal)\b/i.test(g.name) ? "mr" : "", t = g.title === "none" || has ? "" : TITLE[g.title || auto]?.[i] || "";
+  const gu = lang === "gu", typed = TYPED_KEY[g.name.match(TYPED)?.[1].toLowerCase()], bare = bareName(g.name), name = gu ? g.name_gu || guessGu(bare) || nice(bare) : nice(bare), i = gu ? 0 : 1;
+  const isFamily = /\b(family|parivar)\b|પરિવાર/i.test(name), has = /^\s*(શ્રી|ડૉ|કુ\.|અ\.સૌ)/i.test(name);
+  const auto = typed ? typed : !has && !isFamily && /(bhai|kumar|lal)\b/i.test(g.name) ? "mr" : "", t = g.title === "none" || has ? "" : TITLE[g.title || auto]?.[i] || "";
   const most = Math.max(0, ...fnsOf(g).map(f => g.invites[f.id].n)), fam = !isFamily && most > 1 && most >= (g.family || 0) && g.title !== "couple" || !isFamily && g.title === "couple" && most > 2 && most >= (g.family || 0);
   return `${gu ? "આદરણીય" : "Respected"} ${t ? t + " " : ""}${name}${fam ? (gu ? " તથા પરિવાર" : " and family") : ""}`;
 }
@@ -660,11 +662,92 @@ function messageFor(g, cards, tpl, lang) {
   // Leave out a paragraph when its cards, or the functions, are not available
   return text.split(/\n[ \t]*\n/).filter(p => !(p.includes("{links}") && !v.links || p.includes("{functions}") && !v.functions || p.includes("{host}") && !v.host)).join("\n\n").replace(/\{(guest|name|functions|links|host)\}/g, (_, k) => v[k]).replace(/[ \t]+$/gm, "").trim();
 }
+/* ------------------------------ Invitation card image, made for each guest ------------------------------ */
+const CARD = {
+  ivory: { name: "Ivory", bg: "#FFF8EC", bg2: "#FBE7C6", main: "#7B1230", text: "#3A1A20", gold: "#B9780F", line: "#C98A1B", band: "#7B1230", box: "#FFFDF7" },
+  royal: { name: "Royal", bg: "#6E0F2B", bg2: "#4F081D", main: "#FFD27A", text: "#FFF1D8", gold: "#FFC445", line: "#D9A23A", band: "#3E0616", box: "#5C0A2299" },
+  photo: { name: "Photo", bg: "#FFF8EC", bg2: "#FBE7C6", main: "#7B1230", text: "#3A1A20", gold: "#B9780F", line: "#C98A1B", band: "#7B1230", box: "#FFFDF7", photo: true }
+};
+const CARD_TXT = {
+  gu: { top: "॥ શ્રી ગણેશાય નમઃ ॥", bless: "વડીલોના શુભ આશીર્વાદથી", a: "ચિ. નચિકેત", and: "તથા", b: "ચિ. દર્શિની", body: "આ નવદંપતીના શુભ લગ્ન નિમિત્તે નીચે જણાવેલ માંગલિક પ્રસંગે પધારવા આપને હાર્દિક આમંત્રણ છે.", foot: "દર્શનાભિલાષી", close: "આપની ઉપસ્થિતિ અમારા આનંદમાં અભિવૃદ્ધિ કરશે." },
+  en: { top: "With the blessings of Lord Ganesha and our elders", bless: "we joyfully invite you to celebrate the wedding of", a: "Nachiket", and: "&", b: "Darshini", body: "We request the honour of your presence, and your blessings for the couple, at the following:", foot: "With warm regards", close: "Your presence will add greatly to our joy." }
+};
+let cardAssets = null;
+const loadImg = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("image")); i.src = src; });
+function loadCard() {
+  return cardAssets ??= (async () => {
+    await Promise.all(["shrikhand@5.3.1/400.css", "rasa@5.3.2/500.css", "rasa@5.3.2/600.css"].map(p => new Promise(ok => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "https://cdn.jsdelivr.net/npm/@fontsource/" + p; l.onload = l.onerror = ok; document.head.append(l); })));
+    const gu = "નચિકેત ૧૨", en = "Nachiket 12";
+    await Promise.all(['400 60px "Shrikhand"', '500 40px Rasa', '600 40px Rasa'].flatMap(f => [document.fonts.load(f, gu), document.fonts.load(f, en)]).concat(document.fonts.load('400 60px "Rozha One"', en))).catch(console.error);
+    const logo = await loadImg("data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 200 200">${$("#nd").innerHTML}</svg>`));
+    return { logo, photo: await loadImg("couple.jpg").catch(() => null) };
+  })();
+}
+async function drawCard(g, lang, style) {
+  const A = await loadCard(), C = CARD[style] || CARD.ivory, T = CARD_TXT[lang], gu = lang === "gu", W = 1080, IN = 850, F = fnsOf(g), host = (gu ? S.settings.host_gu : S.settings.host_en) || "";
+  const display = gu ? '"Shrikhand", "Mukta Vaani", serif' : '"Rozha One", Georgia, serif', body = 'Rasa, "Mukta Vaani", Georgia, serif';
+  const cv = document.createElement("canvas"); let x = cv.getContext("2d");
+  const wrap = (t, font, w) => { x.font = font; const out = []; for (const para of String(t).split("\n")) { let l = ""; for (const word of para.split(/\s+/)) { const n = l ? l + " " + word : word; if (x.measureText(n).width > w && l) { out.push(l); l = word; } else l = n; } out.push(l); } return out; };
+  const fit = (t, px, fam, w, wt = 400) => { let s = px; x.font = `${wt} ${s}px ${fam}`; while (x.measureText(t).width > w && s > 26) x.font = `${wt} ${s -= 2}px ${fam}`; return x.font; };
+  const say = (t, cx, y, font, color, spacing) => { x.font = font; x.fillStyle = color; x.textAlign = "center"; x.textBaseline = "alphabetic"; x.fillText(t, cx, y); };
+  const flower = (cx, cy, r, c1, c2, n = 12) => { for (const [k, rr, c, o] of [[n, r, c1, 0], [n, r * .72, c2, Math.PI / n]]) { x.fillStyle = c; for (let i = 0; i < k; i++) { x.save(); x.translate(cx, cy); x.rotate(i * 2 * Math.PI / k + o); x.beginPath(); x.ellipse(0, -rr * .62, rr * .2, rr * .38, 0, 0, 7); x.fill(); x.restore(); } } x.fillStyle = c1; x.beginPath(); x.arc(cx, cy, r * .2, 0, 7); x.fill(); };
+  const rule = (y, w) => { x.strokeStyle = C.line; x.lineWidth = 2; for (const s of [-1, 1]) { x.beginPath(); x.moveTo(W / 2 + s * 34, y); x.lineTo(W / 2 + s * w, y); x.stroke(); x.fillStyle = C.line; x.beginPath(); x.arc(W / 2 + s * w, y, 4, 0, 7); x.fill(); } flower(W / 2, y, 20, "#E08A00", "#FFC445", 8); };
+  const details = f => { const L = fnText(f, lang).split("\n").slice(1).map(s => s.replace(/^[^\p{L}]+/u, "")); return L; };
+  const paint = draw => {
+    let y = C.photo && A.photo ? 640 : 215; const mid = W / 2, put = (t, font, color, lh, w = IN) => { for (const l of wrap(t, font, w)) { if (draw) say(l, mid, y, font, color); y += lh; } };
+    if (draw) x.drawImage(A.logo, mid - 115, y - 90, 230, 230); y += 200;
+    put(T.top, `600 ${gu ? 40 : 38}px ${body}`, C.gold, 58);
+    put(salute(g, lang), `600 48px ${body}`, C.text, 58); y += 8;
+    if (draw) rule(y - 18, 250); y += 48;
+    put(T.bless, `500 36px ${body}`, C.text, 46); y += gu ? 76 : 66;
+    if (draw) say(T.a, mid, y, fit(T.a, gu ? 92 : 106, display, IN), C.main); y += gu ? 72 : 74;
+    if (draw) say(T.and, mid, y - 6, `400 ${gu ? 36 : 56}px ${display}`, C.gold); y += gu ? 104 : 92;
+    if (draw) say(T.b, mid, y, fit(T.b, gu ? 92 : 106, display, IN), C.main); y += gu ? 84 : 78;
+    put(T.body, `500 36px ${body}`, C.text, 47, 800); y += 4;
+    const two = F.length === 2, bw = two ? 410 : 780, groups = two ? [F] : F.map(f => [f]);
+    for (const G of groups) {
+      const cells = G.map(f => ({ f, t: gu ? fnGu(f) : f.name, L: details(f).flatMap(l => wrap(l, `500 34px ${body}`, bw - 44)) })), h = 112 + Math.max(...cells.map(c => c.L.length)) * 43 + 16;
+      if (draw) cells.forEach((c, i) => {
+        const bx = two ? mid - bw - 10 + i * (bw + 20) : mid - bw / 2, cx = bx + bw / 2, k = 20;
+        x.beginPath(); x.moveTo(bx + k, y); x.lineTo(bx + bw - k, y); x.arc(bx + bw, y, k, Math.PI, Math.PI / 2, true); x.lineTo(bx + bw, y + h - k); x.arc(bx + bw, y + h, k, -Math.PI / 2, Math.PI, true); x.lineTo(bx + k, y + h); x.arc(bx, y + h, k, 0, -Math.PI / 2, true); x.lineTo(bx, y + k); x.arc(bx, y, k, Math.PI / 2, 0, true); x.closePath();
+        x.fillStyle = C.box; x.fill(); x.strokeStyle = C.line; x.lineWidth = 3; x.stroke();
+        say(c.t, cx, y + 70, fit(c.t, gu ? 46 : 50, display, bw - 40), C.main); c.L.forEach((l, j) => say(l, cx, y + 120 + j * 43, `500 34px ${body}`, C.text));
+      });
+      y += h + 20;
+    }
+    y += 40; put(T.close, `500 34px ${body}`, C.text, 46);
+    if (host) { y += 12; put(T.foot, `500 32px ${body}`, C.gold, 52); put(host, `600 46px ${body}`, C.main, 54); }
+    return y + 92;
+  };
+  cv.width = W; const H = Math.max(1350, Math.round(paint(false))); cv.height = H; x = cv.getContext("2d");
+  const bg = x.createRadialGradient(W / 2, H * .45, 100, W / 2, H * .45, H * .75); bg.addColorStop(0, C.bg); bg.addColorStop(1, C.bg2); x.fillStyle = bg; x.fillRect(0, 0, W, H);
+  x.globalAlpha = style === "royal" ? .13 : .1; for (let r = 0, yy = 60; yy < H; yy += 92, r++) for (let xx = r % 2 ? 60 : 106; xx < W; xx += 92) flower(xx, yy, 17, C.gold, C.gold, 8); x.globalAlpha = 1;
+  if (C.photo && A.photo) { // the couple's photo, cropped only
+    const ph = 620, s = Math.max(W / A.photo.width, ph / A.photo.height), w = W / s, h = ph / s; x.save(); x.beginPath(); x.moveTo(0, 0); x.lineTo(W, 0); x.lineTo(W, ph - 40); for (let i = 0; i < 12; i++) x.arc(W - 45 - i * 90, ph - 40, 45, 0, Math.PI); x.closePath(); x.fillStyle = C.line; x.fill(); x.clip(); x.drawImage(A.photo, (A.photo.width - w) / 2, 0, w, h, 0, -8, W, ph); x.restore();
+  }
+  for (const [cx, cy] of [[0, 0], [W, 0], [0, H], [W, H]]) { if (C.photo && !cy) continue; flower(cx, cy, 235, C.line, C.band, 24); flower(cx, cy, 165, "#E08A00", "#FFC445", 20); flower(cx, cy, 95, C.band, "#FFF1D2", 16); }
+  x.strokeStyle = C.band; x.lineWidth = 28; x.strokeRect(14, 14, W - 28, H - 28); x.strokeStyle = C.line; x.lineWidth = 4; x.strokeRect(31, 31, W - 62, H - 62); x.lineWidth = 1.5; x.strokeRect(42, 42, W - 84, H - 84);
+  // Marigold garland
+  const n = 5, gw = (W - 66) / n, ball = (cx, cy, r) => { for (const [k, c] of [[1, "#E08A00"], [.68, "#FFB52B"], [.3, "#E08A00"]]) { x.fillStyle = c; x.beginPath(); x.arc(cx, cy, r * k, 0, 7); x.fill(); } }, leaf = (cx, cy, a) => { x.save(); x.translate(cx, cy); x.rotate(a); x.fillStyle = "#3F7A3A"; x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(-15, 22, 0, 54); x.quadraticCurveTo(15, 22, 0, 0); x.fill(); x.restore(); };
+  for (let i = 0; i < n; i++) { const x0 = 33 + i * gw, at = t => [x0 + t * gw, 36 + 4 * 46 * t * (1 - t)]; for (const t of [.2, .4, .6, .8]) leaf(...at(t), (.5 - t) * .7); for (let k = 1; k < 12; k++) ball(...at(k / 12), 13); }
+  for (let i = 0; i <= n; i++) for (let k = 0; k < 6; k++) ball(33 + i * gw, 40 + k * 23, 14 - k * 1.3);
+  paint(true);
+  const blob = await new Promise((ok, no) => { try { cv.toBlob(b => b ? ok(b) : no(new Error("card")), "image/png"); } catch (e) { no(e); } });
+  return new File([blob], `Invitation ${g.name.replace(/[^\p{L}\p{M}\p{N} _-]/gu, "").trim()}.png`, { type: "image/png" });
+}
+let cardFile = null, cardJob = 0;
+function showCard(g) {
+  const job = ++cardJob; cardFile = null;
+  drawCard(g, SEND.lang, SEND.style).then(f => {
+    if (job !== cardJob || !$("#cimg")) return; cardFile = f; const im = $("#cimg"), u = URL.createObjectURL(f); im.onload = () => { URL.revokeObjectURL(u); im.hidden = false; $("#cwait").hidden = true; }; im.src = u; $$("[data-needcard]").forEach(b => b.disabled = b.dataset.off === "1");
+  }).catch(e => { console.error(e); const w = $("#cwait"); if (job === cardJob && w) w.textContent = "The card could not be created. Check your connection and open this window again."; });
+}
+const isPhone = () => matchMedia("(pointer:coarse)").matches && canShareFiles();
 let SEND = null;
 function sendView(id, change) {
   const g = S.guests.find(x => x.id === id); if (!g) return toast("Guest not found.");
-  const T = templates(); SEND = change && SEND?.id === id ? { ...SEND, ...change } : { id, tpl: "invite", lang: g.lang || S.settings.lang || "gu", off: [] };
-  const t = T.find(x => x.id === SEND.tpl) || T[0], lang = SEND.lang, uses = (t[lang] || "").includes("{links}"), cs = cardsOf(g), on = cs.filter(c => !SEND.off.includes(c.id)), miss = uses ? noCard(g) : [], sug = g.name_gu || guessGu(g.name), noDate = fnsOf(g).filter(f => !f.event_date);
+  const T = templates(); SEND = change && SEND?.id === id ? { ...SEND, ...change } : { id, tpl: "invite", lang: g.lang || S.settings.lang || "gu", off: [], style: SEND?.style || "ivory" };
+  const t = T.find(x => x.id === SEND.tpl) || T[0], lang = SEND.lang, uses = (t[lang] || "").includes("{links}"), cs = cardsOf(g), on = cs.filter(c => !SEND.off.includes(c.id)), miss = uses ? noCard(g) : [], sug = g.name_gu || guessGu(bareName(g.name)), noDate = fnsOf(g).filter(f => !f.event_date), none = !fnsOf(g).length, stop = t.inv && none;
   const y = $("#dlg").open && change ? $("#dlg").scrollTop : 0;
   const d = openDlg(`${head("Send on WhatsApp")}<div class="db" data-send="${g.id}">
     <div><b>${esc(g.name)}</b> ${esc(showPhone(g.mobile))}<div class="meta">Invited to: <b>${esc(fnsOf(g).map(f => f.name).join(", ") || "no function selected")}</b></div></div>
@@ -672,19 +755,24 @@ function sendView(id, change) {
     <label class="f">Message template<select id="stpl">${T.map(x => `<option value="${esc(x.id)}" ${x.id === t.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
     <div class="two">${lang === "gu" ? `<label class="f">Name in Gujarati<input id="sgu" value="${esc(sug)}" autocomplete="off" placeholder="ગુજરાતીમાં નામ"></label>` : ""}<label class="f">Title<select id="stitle">${opts(TITLE_OPT, g.title, "Automatic")}</select></label></div>
     ${lang === "gu" && !g.name_gu ? `<div class="note">${sug ? "The Gujarati spelling is a suggestion. Please check it before sending." : "Enter the name in Gujarati so that the guest is addressed correctly."}</div>` : ""}
-    ${uses ? cs.map(c => `<label class="ck"><input type="checkbox" data-card="${c.id}" ${on.includes(c) ? "checked" : ""}><span class="grow">${esc(c.title)}</span><a href="${esc(db.url(c.path))}" target="_blank" rel="noopener">View</a></label>`).join("") : ""}
-    ${miss.length ? `<div class="err">No suitable card for ${esc(miss.map(f => f.name).join(", "))}. Upload a card that covers only the functions this guest is invited to.</div>` : ""}
+    ${stop ? `<div class="err">No function is selected for this guest, so an invitation cannot be sent. <button class="btn" data-act="edit" data-id="${g.id}">Select functions</button></div>` : ""}
+    ${t.inv && !none ? `<div class="share"><h3>Invitation card</h3><div class="seg three" role="group" aria-label="Card design">${Object.entries(CARD).map(([k, c]) => `<button data-act="cstyle" data-v="${k}" aria-pressed="${SEND.style === k}">${c.name}</button>`).join("")}</div>
+      <div id="cwait" class="meta" role="status">Creating the card…</div><img id="cimg" class="cimg" alt="Invitation card for ${esc(g.name)}" hidden>
+      <div class="meta">${isPhone() ? "Select “Send card”, choose WhatsApp and then select this guest." : "Select “Copy card and open chat”. In the chat, press Ctrl + V to add the card, then send it."}</div>
+      <button class="btn" data-act="cdown" data-needcard disabled>Download card</button></div>` : ""}
+    ${uses ? cs.map(c => `<label class="ck"><input type="checkbox" data-card="${c.id}" ${on.includes(c) ? "checked" : ""}><span class="grow">${esc(c.title)}</span><a href="${esc(db.url(c.path))}" target="_blank" rel="noopener">View</a></label>`).join("") + (cs.length ? `<button class="btn" id="fileBtn" data-act="file" data-id="${g.id}" disabled>Preparing file…</button>` : "") : ""}
     ${noDate.length ? `<div class="note">Date not set: ${esc(noDate.map(f => f.name).join(", "))}. Add it in the Functions tab.</div>` : ""}
     ${!S.settings[lang === "gu" ? "host_gu" : "host_en"] ? `<div class="note">The host family name is blank. Add it in Functions &gt; Message settings.</div>` : ""}
-    <label class="f">Message (you can edit it before sending)<textarea id="stext" rows="14" lang="${lang}">${esc(messageFor(g, on, t, lang))}</textarea></label></div>
-    <div class="df"><button class="btn" id="fileBtn" data-act="file" data-id="${g.id}" ${uses && cs.length ? "disabled" : "hidden"}>Preparing file…</button><button class="btn wa" data-act="waGo" data-id="${g.id}" ${g.mobile ? "" : "disabled"}>Open WhatsApp</button></div>`);
+    <label class="f">Message with the card (you can edit it)<textarea id="stext" rows="14" lang="${lang}">${esc(messageFor(g, on, t, lang))}</textarea></label></div>
+    <div class="df">${t.inv ? `<button class="btn" data-act="waGo" data-id="${g.id}" ${g.mobile && !stop ? "" : "disabled"}>Message only</button><button class="btn wa" data-act="cardGo" data-id="${g.id}" data-needcard data-off="${stop || !g.mobile && !isPhone() ? 1 : 0}" disabled>${isPhone() ? "Send card" : "Copy card and open chat"}</button>` : `<button class="btn wa" data-act="waGo" data-id="${g.id}" ${g.mobile ? "" : "disabled"}>Open WhatsApp</button>`}</div>`);
   d.scrollTop = y;
+  if (t.inv && !none) showCard(g);
   d.onchange = async e => {
     const x = e.target, save = async p => { try { await saveGuest(id, p); } catch (err) { fail(err); } sendView(id, {}); };
     if (x.id === "stpl") sendView(id, { tpl: x.value }); else if (x.id === "sgu") await save({ name_gu: x.value.trim() }); else if (x.id === "stitle") await save({ title: x.value });
     else if (x.dataset.card) sendView(id, { off: x.checked ? SEND.off.filter(k => k !== x.dataset.card) : [...SEND.off, x.dataset.card] });
   };
-  if (uses && cs.length) Promise.all(cs.map(getFile)).then(() => 1, () => 0).then(ok => { const b = $("#fileBtn"); if (!b || b.dataset.id !== id) return; b.disabled = !ok; b.textContent = !ok ? "File not loaded" : canShareFiles() ? "Send file" : "Download file"; });
+  if (uses && cs.length) Promise.all(cs.map(getFile)).then(() => 1, () => 0).then(ok => { const b = $("#fileBtn"); if (!b || b.dataset.id !== id) return; b.disabled = !ok; b.textContent = !ok ? "File not loaded" : canShareFiles() ? "Send uploaded file" : "Download uploaded file"; });
 }
 async function markInvited(g) {
   const t = templates().find(x => x.id === SEND?.tpl); if (!t || !(t.inv || (t.gu + t.en).includes("{links}"))) return;
@@ -708,8 +796,8 @@ function tplForm(id) {
   $("#tform").onsubmit = e => submit(e, fd => { const k = id || "c" + uid().slice(0, 8); return db.update("settings", 1, { templates: { ...(S.settings.templates || {}), [k]: { name: fd.get("name").trim(), gu: fd.get("gu"), en: fd.get("en"), ...(std ? {} : { custom: true }) } } }); });
 }
 function namesView() {
-  const all = live().filter(g => !g.name_gu).sort((a, b) => !guessGu(a.name) - !guessGu(b.name) || (a.serial_no ?? 1e9) - (b.serial_no ?? 1e9)), L = all.slice(0, 25);
-  openDlg(`<form id="nform">${head("Names in Gujarati")}<div class="db">${L.length ? `<div class="meta">${all.length} remaining. Known names are suggested. Check each spelling and correct it if necessary. Blank names are left unchanged.</div>${L.map(g => `<label class="f">${esc(g.name)}<input name="${g.id}" value="${esc(guessGu(g.name))}" autocomplete="off" lang="gu"></label>`).join("")}` : `<div>All guests have a Gujarati name.</div>`}</div>
+  const all = live().filter(g => !g.name_gu).sort((a, b) => !guessGu(bareName(a.name)) - !guessGu(bareName(b.name)) || (a.serial_no ?? 1e9) - (b.serial_no ?? 1e9)), L = all.slice(0, 25);
+  openDlg(`<form id="nform">${head("Names in Gujarati")}<div class="db">${L.length ? `<div class="meta">${all.length} remaining. Known names are suggested. Check each spelling and correct it if necessary. Blank names are left unchanged.</div>${L.map(g => `<label class="f">${esc(g.name)}<input name="${g.id}" value="${esc(guessGu(bareName(g.name)))}" autocomplete="off" lang="gu"></label>`).join("")}` : `<div>All guests have a Gujarati name.</div>`}</div>
     <div class="df">${L.length ? `<button class="btn pri">Save these names</button>` : `<button type="button" class="btn pri" data-act="close">Done</button>`}</div></form>`);
   $("#nform").onsubmit = async e => {
     e.preventDefault(); const fd = new FormData(e.target), b = $(".df button", e.target); b.disabled = true; let n = 0;
@@ -1040,6 +1128,19 @@ const A = {
     const g = S.guests.find(x => x.id === b.dataset.id), text = $("#stext").value, gu = $("#sgu")?.value.trim();
     window.open(`https://wa.me/${g.mobile}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
     if (gu && gu !== g.name_gu) await saveGuest(g.id, { name_gu: gu }).catch(fail); return markInvited(g);
+  },
+  cstyle(b) { sendView(SEND.id, { style: b.dataset.v }); }, cdown() { if (cardFile) download(cardFile, cardFile.name); },
+  async cardGo(b) {
+    const g = S.guests.find(x => x.id === b.dataset.id), text = $("#stext").value, f = cardFile; if (!f) return;
+    if (isPhone()) {
+      const all = { files: [f], text }, iOS = /iPhone|iPad/.test(navigator.userAgent);
+      try { await navigator.share(!iOS && navigator.canShare(all) ? all : { files: [f] }); } catch (e) { if (e.name === "AbortError") return; throw e; }
+    } else {
+      let copied = true; try { await navigator.clipboard.write([new ClipboardItem({ "image/png": f })]); } catch (e) { console.error(e); copied = false; download(f, f.name); }
+      window.open(`https://wa.me/${g.mobile}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+      toast(copied ? "Card copied. Press Ctrl + V in the chat." : "The card was downloaded. Attach it in the chat.");
+    }
+    return markInvited(g);
   },
   editTpl(b) { tplForm(b.dataset.id); }, names() { namesView(); },
   async resetTpl(b) { if (await ask("Remove your changes to this message? A message you created will be deleted.", "Continue")) { const t = { ...S.settings.templates }; delete t[b.dataset.id]; await db.update("settings", 1, { templates: t }); await refresh(); $("#dlg").close(); } },

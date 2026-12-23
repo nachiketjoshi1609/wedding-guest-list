@@ -160,6 +160,7 @@ body[data-tab=login]>header{display:none}
 .tgr{display:flex;align-items:end;justify-content:space-between}.stb{flex:none;margin-right:10px;min-width:82px}.stb.s-yes{background:var(--ok);border-color:var(--ok);color:#fff}.stb.s-pending{background:#FFF1D2;border-color:var(--gold)}
 .rt{flex:1;min-width:0;text-align:left;border:0;background:none;font-weight:600;padding:4px 0;overflow-wrap:anywhere}.rad{border:0;padding:0;margin:0}.rad legend{font-weight:600;padding:0;margin-bottom:4px}input[type=radio]{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--kanku);margin:0;padding:0}.dirty{color:#8A4B00;font-weight:600;font-size:14px;flex-basis:100%}
 @media(max-width:480px){#bulk .btn{padding-inline:8px;font-size:14px}}
+.mt{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.mt select{font-size:14px;padding-inline:7px}.chg{font-size:14px;color:var(--ok);font-weight:600}
 </style>
 </head>
 <body data-tab="login">
@@ -1301,8 +1302,9 @@ function yesNo(v) {
   return /^(yes|y|✓|✔|done|sent|ok|confirm|require|need|true|[1-9])/.test(t) ? true : null;
 }
 function buildImport() {
-  const M = IMP.map, out = [], warn = [], dups = []; let skipped = 0;
-  const seen = live().map(g => ({ id: g.id, name: g.name, mobile: g.mobile, serial_no: g.serial_no, _k: nameKey(g.name) })), block = [];
+  const M = IMP.map, out = [], warn = [], match = [], block = []; let skipped = 0;
+  const E = live().map(g => ({ g, k: nameKey(g.name) })), byMobile = new Map(live().filter(g => g.mobile).map(g => [g.mobile, g])), inFile = [], fileMobile = new Map(), claimed = new Set();
+  const tell = x => `${x.name}, ${showPhone(x.mobile) || "no mobile number"}${x.serial_no ? ", Sr. no. " + x.serial_no : ""}`;
   for (const r of IMP.data) {
     const name = cell(r, M.name).slice(0, 200);
     if (!name || /^(grand\s*)?(sub\s*)?total\b/i.test(name)) { if (!name && (cell(r, M.mobile) || cell(r, M.relation))) warn.push(`Row without a guest name skipped: ${[cell(r, M.serial_no), cell(r, M.mobile), cell(r, M.relation)].filter(Boolean).join(", ")}`); skipped++; continue; }
@@ -1311,7 +1313,8 @@ function buildImport() {
     const sent = flag("sent", "Invitation sent"), rsvp = flag("rsvp", "RSVP confirmed"), hot = flag("hotel", "Hotel required"), hotel = hot ? "yes" : /^no?\b/i.test(cell(r, M.hotel)) ? "no" : "";
     if (Number.isNaN(fam0)) { warn.push(`${name}: family members “${cell(r, M.family)}” is unclear and was saved in Remarks`); notes.push("Family members: " + cell(r, M.family)); }
     const rawM = cell(r, M.mobile); let mobile = "";
-    if (rawM) {
+    if (/^\d([.,]\d+)?e\+?\d+$/i.test(rawM)) { warn.push(`${name}: Excel shortened the mobile number to “${rawM}”. Save the file as .xlsx instead of CSV and import it again`); }
+    else if (rawM) {
       const parts = [rawM, ...rawM.split(/[\/,;&]|\bor\b/i)].map(x => x.trim()).filter(Boolean), good = parts.map(phone).find(phoneOk);
       mobile = good || ""; const extra = rawM.split(/[\/,;&]|\bor\b/i).map(x => x.trim()).filter(x => x && phone(x) !== good);
       if (!good) { warn.push(`${name}: mobile “${rawM}” is not valid and was saved in Remarks`); notes.push("Check mobile: " + rawM); }
@@ -1328,39 +1331,82 @@ function buildImport() {
       if (n || a) invites[f.id] = a > 0 ? { n: n || a, r: "yes", a } : a === 0 ? { n, r: "no" } : { n, r: "pending" };
     }
     const g = { id: uid(), serial_no: sn > 0 && sn < 1e6 ? sn : null, name, mobile, relation: cell(r, M.relation), family, place: cell(r, M.place), side: "", category: cats().find(c => c.toLowerCase() === cat.toLowerCase()) || cat, rsvp, hotel, name_gu: cell(r, M.name_gu), sent_at: sent ? new Date().toISOString() : null, note: notes.filter(Boolean).join("; "), invites };
-    const d = findDup(g, seen);
-    if (d) (d.type === "mobile" ? block : dups).push({ g, with: `${d.g.name}, ${showPhone(d.g.mobile) || "no mobile"} (${d.g.file ? "same Excel file" : "already in the list"}${d.g.serial_no ? ", Sr. no. " + d.g.serial_no : ""})` }); else out.push(g);
-    if (d?.type !== "mobile") seen.push({ id: g.id, name, mobile, serial_no: g.serial_no, file: true, _k: nameKey(name) });
+    const k = nameKey(name);
+    if (mobile && fileMobile.has(mobile)) { block.push(`${name}, ${showPhone(mobile)}: same number as ${fileMobile.get(mobile)}`); continue; }
+    const byM = mobile && byMobile.get(mobile), exact = k ? E.filter(e => e.k === k) : [], near = exact.length ? exact : k ? E.filter(e => nearName(k, e.k)) : [], twin = !byM && !near.length && k && inFile.find(e => nearName(k, e.k));
+    if (mobile) fileMobile.set(mobile, name); inFile.push({ name, mobile, k });
+    if (byM) {
+      const ok = nearName(k, nameKey(byM.name)) && !claimed.has(byM.id); if (ok) claimed.add(byM.id);
+      match.push({ g, x: byM, sure: ok, noAdd: true, act: ok ? "update" : "skip", why: `${ok ? "Same guest" : "Same mobile number, different name"}: ${tell(byM)}` });
+    } else if (near.length) {
+      const x = near[0].g, clash = !!(x.mobile && mobile), ok = exact.length === 1 && !clash && !claimed.has(x.id); if (ok) claimed.add(x.id);
+      match.push({ g, x, sure: ok, act: ok ? "update" : "skip", why: `${near.length > 1 ? `${near.length} guests have this name, for example` : clash ? "Same name, different mobile number" : ok ? "In the list" : claimed.has(x.id) && exact.length ? "This name is repeated in Excel. In the list" : "Similar name in the list"}: ${tell(x)}` });
+    } else if (twin) match.push({ g, x: null, sure: false, act: "skip", why: `Similar name in this Excel file: ${tell(twin)}` });
+    else out.push(g);
   }
-  return { out, dups, block, warn, skipped };
+  return { out, match, block, warn, skipped };
 }
 function importCheck() {
   if (IMP.map.name === "") return toast("Select the guest name column.");
   const c = Object.values(IMP.map).filter(x => x !== ""); if (new Set(c).size !== c.length) return toast("The same column is selected twice.");
-  IMP.res = buildImport(); IMP.keep = new Set(); drawCheck();
+  IMP.res = buildImport(); IMP.replace = false; drawCheck();
 }
-const importRows = () => [...IMP.res.out, ...IMP.res.dups.filter(d => IMP.keep.has(d.g.id)).map(d => d.g)];
+/* What an Excel row changes in an existing guest. A blank cell in Excel never removes anything. */
+function mergeGuest(x, g, replace) {
+  const p = {}, put = (k, v) => { if (v && v !== x[k] && (!x[k] || replace)) p[k] = v; };
+  for (const k of ["mobile", "category", "family", "relation", "place", "name_gu", "hotel"]) put(k, g[k]);
+  if (replace && g.serial_no && g.serial_no !== x.serial_no) p.serial_no = g.serial_no;
+  if (g.note && !(x.note || "").includes(g.note)) p.note = [x.note, g.note].filter(Boolean).join("; ");
+  const inv = { ...x.invites }; let ch = false;
+  for (const [f, n] of Object.entries(g.invites)) {
+    const o = inv[f];
+    if (!o) inv[f] = n; else { const m = { ...o }; if (replace) m.n = n.n; if (n.r !== "pending" && ((o.r || "pending") === "pending" || replace)) { m.r = n.r; delete m.a; if (n.a !== undefined) m.a = n.a; } if (coming(m) === coming(o) && m.n === o.n && (m.r || "pending") === (o.r || "pending")) continue; inv[f] = m; }
+    ch = true;
+  }
+  if (ch) p.invites = inv; if (g.rsvp && !x.rsvp) p.rsvp = true; if (g.sent_at && !x.sent_at) p.sent_at = g.sent_at;
+  return p;
+}
+function changeText(x, p) {
+  const v = (k, y) => k === "mobile" ? showPhone(y) : y;
+  return describe({ changes: Object.fromEntries(Object.keys(p).map(k => [k, [v(k, x[k]), v(k, p[k])]])) }).join("; ");
+}
+const ACTS = { update: "Update", add: "Add as new", skip: "Skip" };
+const importRows = () => [...IMP.res.out, ...IMP.res.match.filter(m => m.act === "add").map(m => m.g)];
+const importUpdates = () => IMP.res.match.filter(m => m.act === "update" && m.x).map(m => ({ ...m, patch: mergeGuest(m.x, m.g, IMP.replace) }));
 function drawCheck() {
-  const { dups, block, warn, skipped } = IMP.res, rows = importRows(), li = (t, a) => a.length ? `<details><summary>${t}</summary><ul>${a.slice(0, 200).map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "";
-  const d = openDlg(`${head("Check before importing")}<div class="db"><div><b>${rows.length}</b> guests are ready to be added.${skipped ? ` ${skipped} blank or total rows will be skipped.` : ""}</div>
-    <div class="scroll prev"><table><thead><tr><th>Function</th><th>Entries</th><th>Invited</th><th>Coming</th></tr></thead><tbody>${S.functions.map(f => { const s = stats(f, rows); return `<tr><td>${esc(f.name)}</td><td>${s.guests}</td><td>${s.total}</td><td>${s.yes}</td></tr>`; }).join("")}</tbody></table></div><div class="meta">Invitation sent: ${rows.filter(g => g.sent_at).length}. RSVP confirmed: ${rows.filter(g => g.rsvp).length}. Hotel required: ${rows.filter(g => g.hotel === "yes").length}. Compare these totals with your Excel file.</div>
-    <div class="scroll prev"><table><thead><tr><th>Name</th><th>Mobile</th><th>Category</th><th>Total</th>${S.functions.map(f => `<th>${esc(f.name)}</th>`).join("")}</tr></thead><tbody>${rows.slice(0, 5).map(g => `<tr><td>${esc(g.name)}</td><td>${esc(showPhone(g.mobile))}</td><td>${esc(g.category)}</td><td>${g.family || ""}</td>${S.functions.map(f => `<td>${g.invites[f.id]?.n ?? ""}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
-    ${block.length ? `<div class="err">Duplicates that will not be added: ${block.length} (same mobile number)${li("View details", block.map(d => `${d.g.name}, ${showPhone(d.g.mobile)} = ${d.with}`))}</div>` : ""}
-    ${dups.length ? `<div class="note"><b>Possible duplicates: ${dups.length} (same or very similar name)</b><br>These will not be added unless you select them.${dups.map(d => `<label class="ck"><input type="checkbox" data-keep="${d.g.id}" ${IMP.keep.has(d.g.id) ? "checked" : ""}><span>${esc(d.g.name)}, ${esc(showPhone(d.g.mobile) || "no mobile")}<br><span class="meta">Similar to ${esc(d.with)}</span></span></label>`).join("")}</div>` : ""}
+  const { match, block, warn, skipped } = IMP.res, add = importRows(), upAll = importUpdates(), up = upAll.filter(u => Object.keys(u.patch).length), same = upAll.length - up.length, all = [...add, ...upAll.map(u => u.g)], n = add.length + up.length;
+  const li = (t, a) => a.length ? `<details><summary>${t}</summary><ul>${a.slice(0, 300).map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "";
+  const row = m => { const p = m.x ? mergeGuest(m.x, m.g, IMP.replace) : {}, t = m.x ? changeText(m.x, p) : ""; return `<div class="mt"><div><b>${esc(m.g.name)}</b> ${esc(showPhone(m.g.mobile))}<div class="meta">${esc(m.why)}</div>${m.x && m.act === "update" ? `<div class="chg">${t ? esc(t) : "Nothing new in Excel"}</div>` : ""}</div><select data-mk="${m.g.id}" aria-label="Action for ${esc(m.g.name)}">${Object.entries(ACTS).filter(([k]) => k === "skip" || (k === "update" ? m.x : !m.noAdd)).map(([k, l]) => `<option value="${k}" ${m.act === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>`; };
+  const sure = match.filter(m => m.sure), ask2 = match.filter(m => !m.sure), open = new Set($$("#dlg details[data-o][open]").map(x => x.dataset.o));
+  const d = openDlg(`${head("Check before importing")}<div class="db"><div class="vm big"><span>New guests<b>${add.length}</b></span><span>Updated<b>${up.length}</b></span><span>No change<b>${same}</b></span></div>${skipped ? `<div class="meta">${skipped} blank or total rows will be skipped.</div>` : ""}
+    ${match.some(m => m.x) ? `<fieldset class="rad"><legend>When a guest is already in the list</legend><label class="ck"><input type="radio" name="rep" value="" ${IMP.replace ? "" : "checked"}><span>Fill in only the missing details<br><span class="meta">Details already in the app stay as they are</span></span></label><label class="ck"><input type="radio" name="rep" value="1" ${IMP.replace ? "checked" : ""}><span>Use the Excel details<br><span class="meta">Different details in the app are replaced. Blank Excel cells change nothing</span></span></label></fieldset>` : ""}
+    ${ask2.length ? `<div class="note"><b>Please check these: ${ask2.length}</b><br>They are skipped unless you choose otherwise.${ask2.map(row).join("")}</div>` : ""}
+    ${sure.length ? `<details class="share" data-o="sure" ${open.has("sure") ? "open" : ""}><summary><b>Same name found in the list: ${sure.length}</b></summary>${sure.map(row).join("")}</details>` : ""}
+    ${block.length ? `<div class="err">Repeated mobile numbers inside this Excel file: ${block.length}. These rows will not be added.${li("View details", block)}</div>` : ""}
+    <div class="scroll prev"><table><thead><tr><th>In this Excel file</th><th>Entries</th><th>Invited</th><th>Coming</th></tr></thead><tbody>${S.functions.map(f => { const s = stats(f, all); return `<tr><td>${esc(f.name)}</td><td>${s.guests}</td><td>${s.total}</td><td>${s.yes}</td></tr>`; }).join("")}</tbody></table></div><div class="meta">Compare these totals with your Excel file. Skipped rows are not counted.</div>
+    ${add.length ? `<div class="scroll prev"><table><thead><tr><th>New guests</th><th>Mobile</th><th>Category</th><th>Total</th></tr></thead><tbody>${add.slice(0, 5).map(g => `<tr><td>${esc(g.name)}</td><td>${esc(showPhone(g.mobile))}</td><td>${esc(g.category)}</td><td>${g.family || ""}</td></tr>`).join("")}</tbody></table></div>` : ""}
     ${warn.length ? `<div class="note">Values needing attention: ${warn.length}${li("View details", warn)}</div>` : ""}</div>
-    <div class="df"><button class="btn" data-act="impBack">Back</button><button class="btn pri" data-act="impGo" ${rows.length ? "" : "disabled"}>Add ${rows.length} guests</button></div>`);
-  d.onchange = e => { const k = e.target.dataset.keep; if (k) { e.target.checked ? IMP.keep.add(k) : IMP.keep.delete(k); const y = $("#dlg").scrollTop; drawCheck(); $("#dlg").scrollTop = y; } };
+    <div class="df"><button class="btn" data-act="impBack">Back</button><button class="btn pri" data-act="impGo" ${n ? "" : "disabled"}>${n ? [add.length && `Add ${add.length}`, up.length && `${add.length ? "update" : "Update"} ${up.length}`].filter(Boolean).join(", ") : "Nothing to import"}</button></div>`);
+  d.onchange = e => { const k = e.target.dataset.mk, y = d.scrollTop; if (k) match.find(m => m.g.id === k).act = e.target.value; else if (e.target.name === "rep") IMP.replace = !!e.target.value; else return; drawCheck(); d.scrollTop = y; };
 }
 async function importRun() {
-  const rows = importRows(), bs = $$("#dlg .df button"); bs.forEach(b => b.disabled = true); IMP.ids = []; let err;
+  const rows = importRows(), ups = importUpdates().filter(u => Object.keys(u.patch).length), bs = $$("#dlg .df button"), total = rows.length + ups.length; bs.forEach(b => b.disabled = true); IMP.ids = []; IMP.prev = []; let err; const failed = [], show = () => { bs.at(-1).textContent = `Saving ${IMP.ids.length + IMP.prev.length + failed.length} of ${total}…`; };
   // Rows with their own serial number go first so that automatic numbers continue after them
   rows.sort((a, b) => (a.serial_no === null) - (b.serial_no === null));
-  try { for (let i = 0; i < rows.length; i += 250) { bs.at(-1).textContent = `Adding ${Math.min(i + 250, rows.length)} of ${rows.length}…`; const part = rows.slice(i, i + 250); await db.insertMany(part); IMP.ids.push(...part.map(g => g.id)); } } catch (e) { err = e; }
-  if (err && !IMP.ids.length) { fail(err); drawCheck(); return; }
-  if (err) console.error(err);
+  for (let i = 0; i < ups.length; i += 6) {
+    await Promise.all(ups.slice(i, i + 6).map(async u => { try { await db.update("guests", u.x.id, u.patch, u.x.updated_at); IMP.prev.push({ id: u.x.id, old: Object.fromEntries(Object.keys(u.patch).map(k => [k, u.x[k] ?? null])) }); } catch (e) { console.error(e); failed.push(u.x.name); } })); show();
+  }
+  try { for (let i = 0; i < rows.length; i += 250) { const part = rows.slice(i, i + 250); await db.insertMany(part); IMP.ids.push(...part.map(g => g.id)); show(); } } catch (e) { err = e; console.error(e); }
   await refresh().catch(console.error);
-  openDlg(`${head("Import complete")}<div class="db">${err ? `<div class="err">Only ${IMP.ids.length} of ${rows.length} guests were added because the connection failed. Import the same file again to add the rest. Guests already added will be skipped.</div>` : `<div><b>${IMP.ids.length}</b> guests have been added.</div>`}
+  if (!IMP.ids.length && !IMP.prev.length) { fail(err || new Error("No guest could be saved")); return importCheck(); }
+  openDlg(`${head("Import complete")}<div class="db"><div><b>${IMP.ids.length}</b> guests added and <b>${IMP.prev.length}</b> existing guests updated.</div>${err || failed.length ? `<div class="err">${err ? `${rows.length - IMP.ids.length} new guests were not added. ${esc(dupMsg(err) || "")} ` : ""}${failed.length ? `Not updated: ${esc(failed.slice(0, 20).join(", "))}. ` : ""}Import the same file again to complete the rest.</div>` : ""}
     <div class="meta">If something is wrong, you can undo this import now, before closing this window.</div></div><div class="df"><button class="btn" data-act="impUndo">Undo import</button><button class="btn pri" data-act="close">Done</button></div>`);
+}
+async function importUndo() {
+  if (!await ask(`Undo this import? ${IMP.ids.length} added guests will be removed and ${IMP.prev.length} updated guests will return to their earlier details.`, "Undo import")) return;
+  if (IMP.ids.length) await db.trashMany(IMP.ids);
+  for (const p of IMP.prev) await db.update("guests", p.id, p.old);
+  await refresh(); $("#dlg").close(); toast("Import undone");
 }
 
 /* ------------------------------ Actions ------------------------------ */
@@ -1369,7 +1415,7 @@ const A = {
   fn(b) { V.fn = V.fn === b.dataset.id ? "" : b.dataset.id; V.tab = "guests"; render(); },
   add() { guestForm(); }, imp() { importPick(); }, impGo() { return importRun(); }, impBack() { importMap(); }, impCheck() { importCheck(); },
   all(b) { fillCome(b, S.guests.find(g => g.id === b.closest("[data-guest]").dataset.guest).invites[b.dataset.f].n); }, none(b) { fillCome(b, 0); }, saveG(b) { return saveGuestView(b.dataset.id); },
-  async impUndo() { if (await ask(`Remove the ${IMP.ids.length} guests added by this import? They will move to the “Deleted” filter.`, "Undo import")) { await db.trashMany(IMP.ids); await refresh(); $("#dlg").close(); toast("Import undone"); } }, open(b) { return guestView(b.dataset.id); }, edit(b) { guestForm(b.dataset.id); }, close() { $("#dlg").close(); }, csv,
+  impUndo() { return importUndo(); }, open(b) { return guestView(b.dataset.id); }, edit(b) { guestForm(b.dataset.id); }, close() { $("#dlg").close(); }, csv,
   more() { V.logLimit += 200; vLog(); }, editFn(b) { fnForm(b.dataset.id); }, editCard(b) { cardForm(b.dataset.id); },
   inc(b) { step(b, 1); }, dec(b) { step(b, -1); },
   async pick() { const [c] = await navigator.contacts.select(["name", "tel"]); if (!c) return; const f = $("#gform").elements; if (c.name?.[0]) f.name.value = c.name[0]; if (c.tel?.[0]) f.mobile.value = c.tel[0]; },

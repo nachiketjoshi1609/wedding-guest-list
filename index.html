@@ -163,6 +163,11 @@ body[data-tab=login]>header{display:none}
 .mt{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.mt select{font-size:14px;padding-inline:7px}.chg{font-size:14px;color:var(--ok);font-weight:600}
 .gr>input.gsel{margin-left:14px;width:24px;height:24px}.names{margin:0;padding:8px 12px 8px 26px;max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:10px;font-size:15px}#bulk .meta{font-weight:400;font-size:12.5px}
 @media(max-width:480px){.gr>input.gsel{margin-left:10px}.gr .g{padding-inline:10px 8px}.wab{margin-right:8px;padding:0 7px;font-size:13px}}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top);background:var(--kanku);z-index:6}
+.demo{padding-top:calc(8px + env(safe-area-inset-top))}body:has(.demo[hidden]) header{padding-top:calc(44px + env(safe-area-inset-top))}body:has(.demo[hidden]) header::before{top:env(safe-area-inset-top)}
+@media(max-width:620px){dialog.sheet{max-height:calc(100dvh - 12px - env(safe-area-inset-top))}}
+.ln{border:0;background:none;color:var(--kanku);font-weight:600;text-decoration:underline;text-decoration-color:#C98A1B;text-underline-offset:4px;min-height:40px;min-width:40px;padding:4px 0 4px 8px;text-align:right;font-variant-numeric:tabular-nums}td:first-child .ln{text-align:left;padding-left:0}td:has(.ln){padding-block:2px}p .ln{min-width:0;min-height:36px;padding:2px}
+.drill{background:#fff;border:1px solid var(--line);border-top:5px solid var(--gold);border-radius:14px;padding:12px 16px;margin-bottom:12px;box-shadow:0 3px 10px #5c0a221f}.drill h2{overflow-wrap:anywhere;margin:4px 0}
 </style>
 </head>
 <body data-tab="login">
@@ -206,7 +211,7 @@ const RS = { pending: "Awaiting reply", yes: "Attending", no: "Not attending" };
 const MAX_FILE = 15 * 1024 * 1024, TYPES = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 const S = { me: null, members: [], vendors: [], expenses: [], tasks: [], events: [], functions: [], guests: [], cards: [], settings: { title: "", message: "" }, log: [] };
-const V = { tab: "guests", fn: "", q: "", by: "", cat: "", status: "", sort: "serial", dim: "category", tview: "list", tfil: "", tper: "", logBy: "", logLimit: 100, last: null };
+const V = { tab: "guests", fn: "", q: "", by: "", cat: "", status: "", drill: null, back: null, sort: "serial", dim: "category", tview: "list", tfil: "", tper: "", logBy: "", logLimit: 100, last: null };
 const fnColor = id => `--c:var(--f${Math.max(0, S.functions.findIndex(f => f.id === id)) % 6})`;
 const memberName = id => S.members.find(m => m.user_id === id)?.name || (id ? "Former member" : "Dashboard");
 const live = () => S.guests.filter(g => !g.deleted_at);
@@ -393,7 +398,7 @@ async function refresh() { Object.assign(S, await db.load()); render(); }
 /* When someone else makes a change, keep whatever is being typed here */
 async function softRefresh() {
   Object.assign(S, await db.load());
-  if (V.tab === "guests" && $("#list")) { $(".tickets").outerHTML = tickets(); drawList(); }
+  if (V.tab === "guests" && $("#list")) { $("#gtop").innerHTML = guestTop(); drawList(); }
   else if (V.tab === "tasks" && $("#ttop")) { drawTasks(); badge(); }
   else if (V.tab === "money" && document.activeElement?.name === "budget") return;
   else if (V.tab === "setup" && $$("#setForm input, #setForm textarea").some(x => x.value !== x.defaultValue || x === document.activeElement)) return;
@@ -420,37 +425,65 @@ function countdown() {
 const pend = g => fnsOf(g).some(f => (g.invites[f.id].r || "pending") === "pending");
 const coming = i => i.r === "yes" ? i.a ?? i.n : i.r === "no" ? 0 : null;
 /* ------------------------------ Screens ------------------------------ */
+/* A list opened from a number in Summary. It stays open while guests are edited, until Back or a reload. */
+const DIMS = { category: ["Category", g => (g.category || "").trim() || "Not specified"], place: ["Place", g => g.place.trim() || "Not specified"], side: ["Side", g => g.side || "Not specified"], relation: ["Relation", g => (g.relation || "").trim() || "Not specified"], by: ["Added by", g => memberName(g.created_by)] };
+const KIND = { total: ["Invited", () => true], yes: ["Coming", i => coming(i) > 0], no: ["Not coming", i => i.r === "no" || i.r === "yes" && coming(i) < i.n], est: ["Expected", i => coming(i) !== 0] };
+const FLAG = { rsvp: ["RSVP confirmed", g => g.rsvp], norsvp: ["RSVP not confirmed", g => !g.rsvp], sent: ["Invitation sent", isSent], unsent: ["Invitation not sent", g => !isSent(g)], hotel: ["Hotel required", g => g.hotel === "yes"] };
+function inDrill(g) {
+  const d = V.drill; if (!d) return true; if (g.deleted_at) return false; const i = d.fn && g.invites?.[d.fn];
+  return (!d.dim || DIMS[d.dim][1](g).toLowerCase() === d.key) && (!d.fn || !!i && KIND[d.kind || "total"][1](i)) && (!d.flag || FLAG[d.flag][1](g)) && (!d.combo || fnsOf(g).map(f => f.id).join() === d.combo);
+}
+const drillTitle = d => [d.label, d.fn && `${S.functions.find(f => f.id === d.fn)?.name || "Function"}: ${KIND[d.kind || "total"][0]}`, d.flag && FLAG[d.flag][0]].filter(Boolean).join(" · ");
+const CLEAN = { fn: "", q: "", by: "", cat: "", status: "" };
+function openDrill(d) {
+  V.back = { tab: V.tab, y: scrollY, keep: Object.fromEntries(Object.keys(CLEAN).map(k => [k, V[k]])) };
+  Object.assign(V, CLEAN, { drill: d, tab: "guests" }); GSEL.clear(); history.pushState({ list: 1 }, ""); render(); scrollTo(0, 0);
+}
+function closeDrill(go = true) { const b = V.back; V.drill = V.back = null; GSEL.clear(); if (b) Object.assign(V, b.keep); if (go && b) { V.tab = b.tab; render(); scrollTo(0, b.y); } }
+addEventListener("popstate", async () => {
+  if (!V.drill) return;
+  if ($("#ask").open) { history.pushState({ list: 1 }, ""); $("#ask").close("no"); return; }
+  if ($("#dlg").open) { history.pushState({ list: 1 }, ""); if (GDIRTY && !await ask("Your update has not been saved. Leave without saving?", "Leave without saving")) return; GDIRTY = false; $("#dlg").close(); return; }
+  closeDrill();
+});
+const link = (d, text, label) => `<button class="ln" data-act="drill" data-d="${esc(JSON.stringify(d))}"${label ? ` aria-label="${esc(label)}"` : ""}>${esc(text)}</button>`;
+function guestTop() {
+  const d = V.drill; if (!d) return tickets(); const L = live().filter(inDrill);
+  return `<div class="drill"><button class="btn" data-act="drillBack">‹ Back to ${V.back?.tab === "setup" ? "Functions" : "Summary"}</button><h2>${esc(drillTitle(d))}</h2><div class="meta">${L.length} ${L.length === 1 ? "entry" : "entries"}${S.functions.map(f => { const s = stats(f, L); return ` · ${esc(f.name)}: ${s.total} invited, ${s.yes} coming`; }).join("")}</div></div>`;
+}
 function filtered() {
   const q = V.q.trim().toLowerCase(), qd = q.replace(/\D/g, "");
-  return S.guests.filter(g => (V.status === "deleted" ? g.deleted_at : !g.deleted_at)
+  return S.guests.filter(g => inDrill(g) && (V.status === "deleted" ? g.deleted_at : !g.deleted_at)
     && (!V.fn || g.invites?.[V.fn]) && (!V.by || g.created_by === V.by) && (!V.cat || (g.category || "").toLowerCase() === V.cat.toLowerCase())
     && (V.status !== "unsent" || !isSent(g)) && (V.status !== "sent" || isSent(g)) && (V.status !== "dup" || duplicates().has(g.id)) && (V.status !== "nocard" || noCard(g).length) && (V.status !== "nomobile" || !g.mobile) && (V.status !== "nofn" || !fnsOf(g).length) && (V.status !== "noreply" || !g.rsvp) && (V.status !== "rsvp" || g.rsvp) && (V.status !== "hotel" || g.hotel === "yes")
     && (!q || (g.name + " " + g.place + " " + g.note + " " + (g.relation || "")).toLowerCase().includes(q) || qd.length > 2 && g.mobile.includes(qd)))
     .sort((a, b) => V.status === "dup" ? nameKey(a.name).localeCompare(nameKey(b.name)) : V.sort === "name" ? a.name.localeCompare(b.name) : (a.serial_no ?? 1e9) - (b.serial_no ?? 1e9) || a.name.localeCompare(b.name));
 }
 function render() {
-  document.title = appTitle() + " | Guest List"; document.body.dataset.tab = V.tab;
+  const y = scrollY, tabKey = V.drill ? "list" : V.tab, same = document.body.dataset.tab === tabKey;
+  document.title = appTitle() + " | Guest List"; document.body.dataset.tab = tabKey;
   $("#title").textContent = appTitle(); $("#days").textContent = countdown();
   $("#who").innerHTML = DEMO ? `<label><select id="demoUser" aria-label="Demo user">${S.members.map(m => `<option value="${m.user_id}" ${m.user_id === S.me.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>`
     : `<span>${esc(memberName(S.me.id))}</span><button data-act="logout">Sign out</button>`;
-  $$("#nav button").forEach(b => b.dataset.v === V.tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  $$("#nav button").forEach(b => b.dataset.v === (V.drill ? V.back?.tab : V.tab) ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   badge();
   ({ guests: vGuests, summary: vSummary, tasks: vTasks, money: vMoney, setup: vSetup, log: vLog })[V.tab]();
+  if (same && scrollY !== y) scrollTo(0, y);
 }
 function tickets() {
   return `<div class="tickets">${S.functions.map(f => { const s = stats(f); return `<button class="ticket" style="${fnColor(f.id)}" data-act="fn" data-id="${f.id}" aria-pressed="${V.fn === f.id}"><span class="n">${esc(f.name)}</span><b>${s.total}</b><small>${s.total === 1 ? "person" : "people"}, ${s.guests} ${s.guests === 1 ? "entry" : "entries"}</small><small>${esc(fmtDate(f.event_date)) || "Date not set"}</small></button>`; }).join("")}</div>`;
 }
 function vGuests() {
-  $("#main").innerHTML = tickets() + `
+  $("#main").innerHTML = `<div id="gtop">${guestTop()}</div>
   <input id="q" type="search" placeholder="Search by name or mobile" aria-label="Search" value="${esc(V.q)}">
   <div class="filters">
     <select id="fby" aria-label="Added by">${opts(S.members.map(m => [m.user_id, m.name]), V.by, "Added by: All")}</select>
     <select id="fcat" aria-label="Category">${opts(cats(), V.cat, "All categories")}</select>
-    <select id="fst" aria-label="Status">${opts([["noreply", "RSVP not confirmed"], ["rsvp", "RSVP confirmed"], ["hotel", "Hotel required"], ["unsent", "Invitation not sent"], ["sent", "Invitation sent"], ["dup", "Possible duplicates"], ["nocard", "No uploaded card"], ["nomobile", "No mobile number"], ["nofn", "No function"], ["deleted", "Deleted"]], V.status, "All statuses")}</select>
+    <select id="fst" aria-label="Status">${opts([["noreply", "RSVP not confirmed"], ["rsvp", "RSVP confirmed"], ["hotel", "Hotel required"], ["unsent", "Invitation not sent"], ["sent", "Invitation sent"], ["dup", "Possible duplicates"], ["nocard", "No uploaded card"], ["nomobile", "No mobile number"], ["nofn", "No function"], ...(V.drill ? [] : [["deleted", "Deleted"]])], V.status, "All statuses")}</select>
     <select id="fsort" aria-label="Sort by"><option value="serial">Sort: Serial no.</option><option value="name" ${V.sort === "name" ? "selected" : ""}>Sort: Name</option></select>
   </div>
-  <div class="row meta" style="margin-bottom:6px"><span id="cnt" class="grow"></span><button class="btn txt" data-act="imp">Import Excel</button><button class="btn txt" data-act="csv">Download</button></div>
-  <ul class="list" id="list"></ul><button class="btn pri fab" data-act="add">+ Add guest</button>`;
+  <div class="row meta" style="margin-bottom:6px"><span id="cnt" class="grow"></span>${V.drill ? `<button class="btn" data-act="csv">Download this list</button>` : `<button class="btn txt" data-act="imp">Import Excel</button><button class="btn txt" data-act="csv">Download</button>`}</div>
+  <ul class="list" id="list"></ul>${V.drill ? "" : `<button class="btn pri fab" data-act="add">+ Add guest</button>`}`;
   drawList();
 }
 function drawList() {
@@ -460,29 +493,30 @@ function drawList() {
     <span class="nm">${g.serial_no ? `<span class="meta">${g.serial_no}.</span> ` : ""}${esc(g.name)}</span><span class="st ${isSent(g) ? "ok" : ""}">${g.deleted_at ? "Deleted" : stale(g) ? "Send again" : g.sent_at ? "✓ Sent" : "Not sent"}</span>
     <span class="meta">${esc([g.category, g.relation, g.place, showPhone(g.mobile) || "No mobile number", g.rsvp ? "RSVP confirmed" : "", g.hotel === "yes" ? "Hotel" : ""].filter(Boolean).join(" · "))}</span><span class="meta">${esc(memberName(g.created_by))}</span>
     <span class="pills">${fnsOf(g).map(f => `<span class="pill ${g.invites[f.id].r}" style="${fnColor(f.id)}">${esc(f.name)} ${coming(g.invites[f.id]) ?? ""}${coming(g.invites[f.id]) === null ? "" : "/"}${g.invites[f.id].n}</span>`).join("") || `<span class="meta">No function selected</span>`}</span></button>${g.mobile && !g.deleted_at ? `<button class="wab" data-act="wa" data-id="${g.id}" aria-label="WhatsApp ${esc(g.name)}">WhatsApp</button>` : ""}</li>`).join("")
-    || `<li class="empty">${S.guests.length ? "No guests match these filters." : "No guests yet. Select “+ Add guest” or “Import Excel” to begin."}</li>`;
+    || `<li class="empty">${V.drill && !V.q && !V.status ? "No guests are left in this list." : S.guests.length ? "No guests match these filters." : "No guests yet. Select “+ Add guest” or “Import Excel” to begin."}</li>`;
 }
 function vSummary() {
   const L = live(), F = S.functions.map(f => [f, stats(f)]);
-  const dims = { category: ["Category", g => g.category || "Not specified"], place: ["Place", g => g.place.trim() || "Not specified"], side: ["Side", g => g.side || "Not specified"], relation: ["Relation", g => (g.relation || "").trim() || "Not specified"], by: ["Added by", g => memberName(g.created_by)] };
+  const dims = DIMS;
   const groups = new Map(); for (const g of L) { const raw = dims[V.dim][1](g), k = raw.toLowerCase(); if (!groups.has(k)) groups.set(k, [raw, []]); groups.get(k)[1].push(g); }
-  const line = (label, k, c = "") => `<tr class="${c}"><td>${label}</td>${F.map(([, s]) => `<td>${s[k]}</td>`).join("")}</tr>`;
+  const flag = k => { const n = L.filter(FLAG[k][1]).length; return n ? link({ flag: k }, n, `${FLAG[k][0]}: ${n}. Open list`) : "<b>0</b>"; };
+  const line = (label, k, c = "") => `<tr class="${c}"><td>${label}</td>${F.map(([f, s]) => `<td>${s[k] ? link({ fn: f.id, kind: k === "guests" ? "total" : k }, s[k], `${f.name}, ${label}: ${s[k]}. Open list`) : 0}</td>`).join("")}</tr>`;
   $("#main").innerHTML = tickets() + `
   <section class="panel"><h2>Estimate by function</h2>
     <div class="scroll" style="margin-top:10px"><table><thead><tr><th></th>${F.map(([f]) => `<th>${esc(f.name)}</th>`).join("")}</tr></thead><tbody>
     ${line("Guest entries", "guests")}${line("People invited", "total")}${line("People coming", "yes")}${line("Not coming", "no")}
     
     ${line("Expected attendance", "est", "est")}</tbody></table></div>
-    <p class="meta" style="margin-bottom:0">Expected attendance is the number invited minus those not coming. </p>
-    <p style="margin-bottom:0">RSVP confirmed: <b>${L.filter(g => g.rsvp).length}</b> of ${L.length} guests<br>Invitation sent: <b>${L.filter(isSent).length}</b> of ${L.length} guests<br>Hotel required: <b>${L.filter(g => g.hotel === "yes").length}</b> guests, up to <b>${L.filter(g => g.hotel === "yes").reduce((a, g) => a + Math.max(0, ...fnsOf(g).map(f => coming(g.invites[f.id]) ?? g.invites[f.id].n)), 0)}</b> people</p></section>
+    <p class="meta" style="margin-bottom:0">Expected attendance is the number invited minus those not coming. Select any underlined number or name to open that list.</p>
+    <p style="margin-bottom:0">RSVP confirmed: ${flag("rsvp")} · Not confirmed: ${flag("norsvp")}<br>Invitation sent: ${flag("sent")} · Not sent: ${flag("unsent")}<br>Hotel required: ${flag("hotel")} guests, up to <b>${L.filter(g => g.hotel === "yes").reduce((a, g) => a + Math.max(0, ...fnsOf(g).map(f => coming(g.invites[f.id]) ?? g.invites[f.id].n)), 0)}</b> people</p></section>
   <section class="panel"><div class="row" style="margin-bottom:8px"><h2 class="grow" style="margin:0">Breakdown</h2><select id="dim" style="width:auto" aria-label="Breakdown by">${Object.entries(dims).map(([k, v]) => `<option value="${k}" ${k === V.dim ? "selected" : ""}>${v[0]}</option>`).join("")}</select></div>
     <div class="scroll"><table><thead><tr><th>${dims[V.dim][0]}</th><th>Entries</th>${S.functions.map(f => `<th>${esc(f.name)}</th>`).join("")}</tr></thead><tbody>
-    ${[...groups.values()].sort((a, b) => b[1].length - a[1].length).map(([k, l]) => `<tr><td>${esc(k)}</td><td>${l.length}</td>${S.functions.map(f => `<td>${stats(f, l).total}</td>`).join("")}</tr>`).join("")}</tbody></table></div></section>`;
+    ${[...groups.values()].sort((a, b) => b[1].length - a[1].length).map(([k, l]) => { const d = { dim: V.dim, key: k.toLowerCase(), label: k }; return `<tr><td>${link(d, k)}</td><td>${link(d, l.length, `${k}: ${l.length} entries. Open list`)}</td>${S.functions.map(f => { const n = stats(f, l).total; return `<td>${n ? link({ ...d, fn: f.id }, n, `${k}, ${f.name}: ${n}. Open list`) : 0}</td>`; }).join("")}</tr>`; }).join("")}</tbody></table></div></section>`;
 }
 function coverage() {
   const m = new Map(); for (const g of live()) { const F = fnsOf(g); if (F.length) { const k = F.map(f => f.id).join(); m.set(k, { F, n: (m.get(k)?.n || 0) + 1 }); } }
   for (const f of S.functions) if (!m.has(f.id)) m.set(f.id, { F: [f], n: 0 });
-  return `<section class="panel"><h2>Who receives which card</h2><p class="meta" style="margin-top:0">Check this before sending invitations.</p>${[...m.values()].sort((a, b) => b.n - a.n).map(({ F, n }) => { const cs = cardsFor(F.map(f => f.id)), miss = F.filter(f => !cs.some(c => c.function_ids.includes(f.id))); return `<div class="item"><div><b>Invited to ${esc(F.map(f => f.name).join(" + "))}${F.length === 1 ? " only" : ""}</b><div class="meta">${n} ${n === 1 ? "guest" : "guests"}</div><div>${cs.length ? "Receives: " + esc(cs.map(c => c.title).join(", ")) : ""}</div>${miss.length ? `<div class="meta">No uploaded card for ${esc(miss.map(f => f.name).join(", "))}. The designed card is used.</div>` : ""}</div></div>`; }).join("")}</section>`;
+  return `<section class="panel"><h2>Who receives which card</h2><p class="meta" style="margin-top:0">Check this before sending invitations.</p>${[...m.values()].sort((a, b) => b.n - a.n).map(({ F, n }) => { const cs = cardsFor(F.map(f => f.id)), miss = F.filter(f => !cs.some(c => c.function_ids.includes(f.id))); return `<div class="item"><div><b>Invited to ${esc(F.map(f => f.name).join(" + "))}${F.length === 1 ? " only" : ""}</b><div>${n ? link({ combo: F.map(f => f.id).join(), label: `Invited to ${F.map(f => f.name).join(" + ")}${F.length === 1 ? " only" : ""}` }, `${n} ${n === 1 ? "guest" : "guests"}`) : `<span class="meta">0 guests</span>`}</div><div>${cs.length ? "Receives: " + esc(cs.map(c => c.title).join(", ")) : ""}</div>${miss.length ? `<div class="meta">No uploaded card for ${esc(miss.map(f => f.name).join(", "))}. The designed card is used.</div>` : ""}</div></div>`; }).join("")}</section>`;
 }
 function vSetup() {
   $("#main").innerHTML = `
@@ -1253,9 +1287,13 @@ function csv() {
   const yn = v => v ? "YES" : "NO";
   const rows = [["Sr. No.", "Guest Name", "Mobile No.", "Category", "Total", ...S.functions.flatMap(f => [f.name + " Invited", f.name + " Coming"]), "Invitation Sent", "RSVP Confirmed", "Hotel Required", "Remarks", "Name in Gujarati", "Place", "Relation", "Side", "Added By", "Added On"],
   ...filtered().map(g => [g.serial_no, g.name, showPhone(g.mobile), g.category, g.family || "", ...S.functions.flatMap(f => { const i = g.invites[f.id]; return i ? [i.n, coming(i) ?? ""] : ["", ""]; }), yn(isSent(g)), yn(g.rsvp), (g.hotel || "").toUpperCase(), g.note, g.name_gu, g.place, g.relation, g.side, memberName(g.created_by), fmtAt(g.created_at)])];
-  csvFile(rows, "Guest list.csv");
+  csvFile(rows, V.drill ? `Guests ${drillTitle(V.drill).replace(/[^\p{L}\p{M}\p{N} _-]+/gu, " ").replace(/\s+/g, " ").trim()}.csv` : "Guest list.csv");
 }
-function download(b, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+function download(b, name) {
+  if (isPhone()) { const f = new File([b], name, { type: b.type }); if (navigator.canShare({ files: [f] })) { navigator.share({ files: [f] }).catch(e => { if (e.name !== "AbortError") saveAs(b, name); }); return; } }
+  saveAs(b, name);
+}
+function saveAs(b, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 
 /* ------------------------------ Excel import ------------------------------ */
 let IMP = {};
@@ -1480,8 +1518,9 @@ async function importUndo() {
 
 /* ------------------------------ Actions ------------------------------ */
 const A = {
-  tab(b) { V.tab = b.dataset.v; render(); scrollTo(0, 0); },
-  fn(b) { V.fn = V.fn === b.dataset.id ? "" : b.dataset.id; V.tab = "guests"; render(); },
+  tab(b) { if (V.drill) { closeDrill(false); history.replaceState(null, ""); } V.tab = b.dataset.v; render(); scrollTo(0, 0); },
+  drill(b) { openDrill(JSON.parse(b.dataset.d)); }, drillBack() { history.back(); },
+  fn(b) { if (V.tab === "summary") return openDrill({ fn: b.dataset.id }); V.fn = V.fn === b.dataset.id ? "" : b.dataset.id; V.tab = "guests"; render(); },
   add() { guestForm(); }, imp() { importPick(); }, impGo() { return importRun(); }, impBack() { importMap(); }, impCheck() { importCheck(); },
   all(b) { fillCome(b, S.guests.find(g => g.id === b.closest("[data-guest]").dataset.guest).invites[b.dataset.f].n); }, none(b) { fillCome(b, 0); }, saveG(b) { return saveGuestView(b.dataset.id); },
   impUndo() { return importUndo(); }, open(b) { return guestView(b.dataset.id); }, edit(b) { guestForm(b.dataset.id); }, close() { $("#dlg").close(); }, csv,

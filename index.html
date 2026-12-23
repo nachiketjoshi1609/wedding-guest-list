@@ -161,6 +161,8 @@ body[data-tab=login]>header{display:none}
 .rt{flex:1;min-width:0;text-align:left;border:0;background:none;font-weight:600;padding:4px 0;overflow-wrap:anywhere}.rad{border:0;padding:0;margin:0}.rad legend{font-weight:600;padding:0;margin-bottom:4px}input[type=radio]{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--kanku);margin:0;padding:0}.dirty{color:#8A4B00;font-weight:600;font-size:14px;flex-basis:100%}
 @media(max-width:480px){#bulk .btn{padding-inline:8px;font-size:14px}}
 .mt{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.mt select{font-size:14px;padding-inline:7px}.chg{font-size:14px;color:var(--ok);font-weight:600}
+.gr>input.gsel{margin-left:14px;width:24px;height:24px}.names{margin:0;padding:8px 12px 8px 26px;max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:10px;font-size:15px}#bulk .meta{font-weight:400;font-size:12.5px}
+@media(max-width:480px){.gr>input.gsel{margin-left:10px}.gr .g{padding-inline:10px 8px}.wab{margin-right:8px;padding:0 7px;font-size:13px}}
 </style>
 </head>
 <body data-tab="login">
@@ -280,10 +282,11 @@ function supaStore(cfg) {
       if (seen) q = q.eq("updated_at", seen);
       const d = ok(await q.select()); if (!d.length) throw Object.assign(new Error("conflict"), { conflict: true }); return d[0];
     },
+    async patchMany(t, ids, patch) { for (let i = 0; i < ids.length; i += 100) ok(await sb.from(t).update(patch).in("id", ids.slice(i, i + 100))); },
     async patchTasks(ids, patch) { for (let i = 0; i < ids.length; i += 100) ok(await sb.from("tasks").update(patch).in("id", ids.slice(i, i + 100))); },
     async insertTasks(rows) { ok(await sb.from("tasks").insert(rows)); },
     async insertMany(rows) { ok(await sb.from("guests").insert(rows)); },
-    async trashMany(ids) { for (let i = 0; i < ids.length; i += 100) ok(await sb.from("guests").update({ deleted_at: new Date().toISOString() }).in("id", ids.slice(i, i + 100))); },
+    async trashMany(ids) { for (let i = 0; i < ids.length; i += 100) ok(await sb.from("guests").update({ deleted_at: new Date().toISOString(), delete_reason: "Import undone" }).in("id", ids.slice(i, i + 100))); },
     async remove(t, id) { ok(await sb.from(t).delete().eq("id", id)); },
     async upload(file) { const p = uid() + "." + TYPES[file.type]; ok(await sb.storage.from("cards").upload(p, file, { contentType: file.type })); return p; },
     async removeFile(p) { ok(await sb.storage.from("cards").remove([p])); },
@@ -335,10 +338,11 @@ function demoStore() {
       if (Object.keys(ch).length) put("deleted_at" in ch ? (r.deleted_at ? "delete" : "restore") : "update", t, r, structuredClone(ch));
       return structuredClone(r);
     },
+    async patchMany(t, ids, patch) { for (const id of ids) await api.update(t, id, patch); },
     async patchTasks(ids, patch) { for (const id of ids) await api.update("tasks", id, patch); },
     async insertTasks(rows) { for (const x of rows) await api.insert("tasks", x); },
     async insertMany(rows) { for (const x of rows) await api.insert("guests", x); },
-    async trashMany(ids) { for (const id of ids) await api.update("guests", id, { deleted_at: now() }); },
+    async trashMany(ids) { for (const id of ids) await api.update("guests", id, { deleted_at: now(), delete_reason: "Import undone" }); },
     async remove(t, id) { const i = D[t].findIndex(x => x.id === id); put("delete", t, D[t][i]); D[t].splice(i, 1); },
     async upload(f) { const p = uid(); files[p] = URL.createObjectURL(f); return p; }, async removeFile() { },
     url: p => files[p],
@@ -375,7 +379,7 @@ function fail(e) {
   if (e?.conflict) { toast("Someone else has just updated this entry. The latest details are now loaded. Please try again."); return refresh(); }
   const dm = dupMsg(e); if (dm) return toast(dm);
   if (/JWT|session/i.test(e?.message || "")) { toast("Your session has expired. Please sign in again."); return; }
-  if (/serial_no|relation|family|rsvp|hotel|sent_functions|name_gu|venue_gu|map_url|title|lang|templates|host_|budget|vendors|expenses|tasks|event_id|events/.test(e?.message || "") && /column|schema/.test(e.message)) { toast("Database update required. Run supabase-update-7.sql in Supabase first."); return; }
+  if (/serial_no|relation|family|rsvp|hotel|sent_functions|name_gu|venue_gu|map_url|title|lang|templates|host_|budget|vendors|expenses|tasks|event_id|events|delete_reason/.test(e?.message || "") && /column|schema/.test(e.message)) { toast("Database update required. Run supabase-update-8.sql in Supabase first."); return; }
   toast(navigator.onLine === false ? "You are offline. Changes were not saved." : "Something went wrong: " + (e?.message || "unknown error"));
 }
 function ask(msg, okText, danger) {
@@ -451,8 +455,8 @@ function vGuests() {
 }
 function drawList() {
   dupSet = null;
-  const L = filtered(); $("#cnt").textContent = `${L.length} ${L.length === 1 ? "entry" : "entries"}`;
-  $("#list").innerHTML = L.map(g => `<li class="gr"><button class="g" data-act="open" data-id="${g.id}">
+  const L = filtered(), every = L.length > 0 && L.every(g => GSEL.has(g.id)); $("#cnt").innerHTML = `<label class="ck"><input type="checkbox" id="gall" ${every ? "checked" : ""} ${L.length ? "" : "disabled"}><span>${L.length} ${L.length === 1 ? "entry" : "entries"} <span class="meta">(select all)</span></span></label>`; drawGuestBar(L);
+  $("#list").innerHTML = L.map(g => `<li class="gr"><input type="checkbox" class="gsel" data-gsel="${g.id}" ${GSEL.has(g.id) ? "checked" : ""} aria-label="Select ${esc(g.name)}"><button class="g" data-act="open" data-id="${g.id}">
     <span class="nm">${g.serial_no ? `<span class="meta">${g.serial_no}.</span> ` : ""}${esc(g.name)}</span><span class="st ${isSent(g) ? "ok" : ""}">${g.deleted_at ? "Deleted" : stale(g) ? "Send again" : g.sent_at ? "✓ Sent" : "Not sent"}</span>
     <span class="meta">${esc([g.category, g.relation, g.place, showPhone(g.mobile) || "No mobile number", g.rsvp ? "RSVP confirmed" : "", g.hotel === "yes" ? "Hotel" : ""].filter(Boolean).join(" · "))}</span><span class="meta">${esc(memberName(g.created_by))}</span>
     <span class="pills">${fnsOf(g).map(f => `<span class="pill ${g.invites[f.id].r}" style="${fnColor(f.id)}">${esc(f.name)} ${coming(g.invites[f.id]) ?? ""}${coming(g.invites[f.id]) === null ? "" : "/"}${g.invites[f.id].n}</span>`).join("") || `<span class="meta">No function selected</span>`}</span></button>${g.mobile && !g.deleted_at ? `<button class="wab" data-act="wa" data-id="${g.id}" aria-label="WhatsApp ${esc(g.name)}">WhatsApp</button>` : ""}</li>`).join("")
@@ -495,6 +499,7 @@ function describe(l) {
   const out = [];
   for (const [k, [a, b]] of Object.entries(l.changes || {})) {
     if (k === "deleted_at" || k === "completed_at" || k === "completed_by" || k === "sent_functions" || k === "file_name" || k === "mime") continue;
+    if (k === "delete_reason") { if (b) out.push("Reason: " + b); continue; }
     if (k === "sent_at") out.push(b ? "Marked as sent" : "Marked as not sent");
     else if (k === "invites") for (const id of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) {
       const x = a?.[id], y = b?.[id]; if (JSON.stringify(x) === JSON.stringify(y)) continue;
@@ -585,7 +590,7 @@ async function guestView(id, keep) {
   const g = S.guests.find(x => x.id === id); if (!g) return toast("Guest not found.");
   
   const d = openDlg(`${head(g.name)}<div class="db" data-guest="${g.id}">
-    ${g.deleted_at ? `<div class="err">This guest has been deleted.</div><button class="btn pri" data-act="restore" data-id="${g.id}">Restore guest</button>` : ""}
+    ${g.deleted_at ? `<div class="err">Deleted by <b>${esc(memberName(g.updated_by))}</b>, ${esc(fmtAt(g.deleted_at))}. Reason: ${esc(g.delete_reason || "not recorded")}</div><button class="btn pri" data-act="restore" data-id="${g.id}">Restore guest</button>` : ""}
     <div>${g.mobile ? `<div class="row"><a class="btn" href="tel:+${g.mobile}">Call ${esc(showPhone(g.mobile))}</a><a class="btn" href="https://wa.me/${g.mobile}" target="_blank" rel="noopener">WhatsApp chat</a></div>` : "No mobile number"}<div class="meta">${esc([g.serial_no ? "Sr. no. " + g.serial_no : "", g.category, g.family ? "Total " + g.family : "", g.relation, g.place, g.side].filter(Boolean).join(" · "))}</div>
     </div>
     ${g.deleted_at ? "" : `<div><h3>Actual number coming</h3><div class="meta">Update after speaking with the guest, then select “Save update”. Leave blank while awaiting a reply.</div>${fnsOf(g).map(f => `<div class="come" style="${fnColor(f.id)}"><label class="t" for="a${f.id}">${esc(f.name)}<br><span class="meta">Invited ${g.invites[f.id].n}</span></label><span class="c"><button class="btn" data-act="all" data-f="${f.id}" aria-label="${esc(f.name)}: all coming">All</button><button class="btn" data-act="none" data-f="${f.id}" aria-label="${esc(f.name)}: none coming">None</button><input id="a${f.id}" data-come="${f.id}" type="number" inputmode="numeric" min="0" max="999" placeholder="?" value="${coming(g.invites[f.id]) ?? ""}"></span></div>`).join("") || `<div class="note">No function selected. Select “Edit” to choose functions.</div>`}</div>
@@ -877,7 +882,7 @@ function totals() {
   return { cost: sum("cost") + other, paid: sum("paid") + other, bal: sum("bal"), other, budget: +S.settings.budget || 0 };
 }
 function vMoney() {
-  if (S.needUpdate) { $("#main").innerHTML = `<section class="panel"><h2>Expenses</h2><div class="note">Database update required. Run supabase-update-7.sql in Supabase, then reload this page.</div></section>`; return; }
+  if (S.needUpdate) { $("#main").innerHTML = `<section class="panel"><h2>Expenses</h2><div class="note">Database update required. Run supabase-update-8.sql in Supabase, then reload this page.</div></section>`; return; }
   const t = totals(), L = liveV().sort((a, b) => (a.service || "").localeCompare(b.service || "") || a.name.localeCompare(b.name)), O = liveE().filter(e => !e.vendor_id).sort((a, b) => (b.paid_on || "").localeCompare(a.paid_on || ""));
   const up = L.map(v => ({ v, d: due(v) })).filter(x => x.d.bal && x.v.due_date).sort((a, b) => a.v.due_date.localeCompare(b.v.due_date)), cat = new Map();
   for (const v of L) cat.set(v.service || "Other", (cat.get(v.service || "Other") || 0) + due(v).cost); for (const e of O) cat.set(e.category || "Other", (cat.get(e.category || "Other") || 0) + +e.amount);
@@ -954,7 +959,7 @@ function badge() {
   b.innerHTML = `Tasks${n ? ` <span class="bdg" aria-label="${n} overdue">${n}</span>` : ""}`;
 }
 function vTasks() {
-  if (S.needTasks) { $("#main").innerHTML = `<section class="panel"><h2>Tasks</h2><div class="note">Database update required. Run supabase-update-7.sql in Supabase, then reload this page.</div></section>`; return; }
+  if (S.needTasks) { $("#main").innerHTML = `<section class="panel"><h2>Tasks</h2><div class="note">Database update required. Run supabase-update-8.sql in Supabase, then reload this page.</div></section>`; return; }
   $("#main").innerHTML = `<div id="ttop"></div><div class="seg" role="group" aria-label="View" style="margin-bottom:14px"><button data-act="tview" data-v="list" aria-pressed="${V.tview === "list"}">Tasks</button><button data-act="tview" data-v="plan" aria-pressed="${V.tview === "plan"}">Schedule</button></div>${V.tview === "plan" ? `<div id="plan"></div>` : `
   <form class="panel" id="qform"><label class="f" for="qt">Add tasks quickly<span class="meta" style="display:block;font-weight:400">Write one task on each line. Add the person and deadline now or later.</span></label><textarea id="qt" rows="2" placeholder="Confirm the caterer&#10;Book the priest"></textarea>
     <div class="two" style="margin-top:8px"><label class="f">Responsible person<input id="qp" list="tp" autocomplete="off"></label><label class="f">Deadline<input id="qd" type="date"></label></div>
@@ -968,10 +973,61 @@ function vTasks() {
   };
   drawTasks();
 }
+/* ------------------------------ Selecting guests, and deleting with a reason ------------------------------ */
+const GSEL = new Set();
+function drawGuestBar(shown) {
+  const del = V.status === "deleted"; for (const id of [...GSEL]) { const g = S.guests.find(x => x.id === id); if (!g || !!g.deleted_at !== del) GSEL.delete(id); }
+  const b = $("#bulk"), on = V.tab === "guests" && GSEL.size > 0, hid = on ? [...GSEL].filter(id => !shown.some(g => g.id === id)).length : 0; b.hidden = !on; const fab = $(".fab"); if (fab) fab.hidden = on;
+  if (on) b.innerHTML = `<div class="wrap"><b>${GSEL.size} selected${hid ? `<br><span class="meta">${hid} not shown now</span>` : ""}</b>${del ? `<button class="btn" data-act="gRestore">Restore</button>` : `<button class="btn" data-act="gEdit">Edit</button><button class="btn" data-act="gDel">Delete</button>`}<button class="btn txt" data-act="gClear">Clear</button></div>`;
+}
+const DEL = {
+  guests: { one: "guest", many: "guests", name: g => `${g.serial_no ? g.serial_no + ". " : ""}${g.name}${g.mobile ? ", " + showPhone(g.mobile) : ""}`, back: "You can bring them back from the “Deleted” filter.", why: ["Duplicate entry", "Wrong entry", "Not to be invited"] },
+  tasks: { one: "task", many: "tasks", name: t => `${t.serial_no}. ${t.title}`, back: "You can bring them back from “Deleted tasks”.", why: ["Duplicate task", "Not required", "Wrong entry"] },
+  vendors: { one: "vendor", many: "vendors", name: v => `${v.name}${v.service ? ", " + v.service : ""}`, back: "The deletion stays in History.", why: ["Duplicate entry", "Booking cancelled", "Wrong entry"] },
+  expenses: { one: "expense", many: "expenses", name: e => `${e.title}, ${rs(+e.amount)}`, back: "The totals will change. The deletion stays in History.", why: ["Duplicate entry", "Wrong amount", "Payment cancelled"] },
+  events: { one: "ritual", many: "rituals", name: r => `${r.title}${r.event_date ? ", " + fmtDate(r.event_date) : ""}`, back: "Its tasks stay in the task list.", why: ["Duplicate entry", "Not to be held", "Wrong entry"] }
+};
+/* Step 1: reason (required). Step 2: confirmation. */
+function deleteForm(table, ids) {
+  const D = DEL[table], L = ids.map(id => S[table].find(x => x.id === id)).filter(x => x && !x.deleted_at), n = L.length, w = n === 1 ? D.one : D.many; if (!n) return;
+  const sent = table === "guests" ? L.filter(g => g.sent_at).length : 0;
+  openDlg(`<form id="delform" novalidate>${head(`Delete ${n === 1 ? D.one : n + " " + D.many}`)}<div class="db"><ul class="names">${L.map(x => `<li>${esc(D.name(x))}</li>`).join("")}</ul>${sent ? `<div class="err">${sent === 1 ? "One guest here has" : sent + " guests here have"} already received the invitation.</div>` : ""}
+    <label class="f">Reason for deleting (required)<textarea name="why" rows="2" maxlength="300"></textarea></label><div class="row">${D.why.map(t => `<button type="button" class="btn" data-act="why">${t}</button>`).join("")}</div><div class="err" id="delerr" role="alert" hidden></div><div class="meta">The reason, your name and the time are kept in History. ${D.back}</div></div>
+    <div class="df"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn pri">Continue</button></div></form>`);
+  $("#delform").onsubmit = async e => {
+    e.preventDefault(); const why = $("#delform [name=why]").value.trim(), er = $("#delerr"); er.hidden = why.length >= 3; if (why.length < 3) { er.textContent = "Write the reason for deleting."; $("#delform [name=why]").focus(); return; }
+    if (!await ask(`Delete ${n === 1 ? D.name(L[0]) : `these ${n} ${D.many}`}? Reason: ${why}`, `Yes, delete ${n === 1 ? "" : n}`.trim())) return;
+    const bs = $$("#delform button"); bs.forEach(b => b.disabled = true);
+    try { await db.patchMany(table, L.map(x => x.id), { deleted_at: new Date().toISOString(), delete_reason: why }); GSEL.clear(); TSEL.clear(); await refresh(); $("#dlg").close(); toast(`${n} ${w} deleted`); } catch (x) { fail(x); bs.forEach(b => b.disabled = false); }
+  };
+}
+/* Change the category or the invited functions of many guests together */
+function guestBulkForm() {
+  const L = [...GSEL].map(id => S.guests.find(g => g.id === id)).filter(Boolean), noTotal = L.filter(g => !g.family).length;
+  openDlg(`<form id="gbform">${head(`Edit ${L.length} ${L.length === 1 ? "guest" : "guests"}`)}<div class="db"><details><summary>View selected guests</summary><ul class="names">${L.map(g => `<li>${esc(DEL.guests.name(g))}</li>`).join("")}</ul></details><div class="meta">Anything left as “No change” stays as it is.</div>
+    <label class="f">Category<input name="category" list="cats2" autocomplete="off" placeholder="No change"></label><datalist id="cats2">${cats().map(c => `<option value="${esc(c)}">`).join("")}</datalist>
+    <div><h3>Functions</h3>${S.functions.map(f => `<div class="fi" style="${fnColor(f.id)}"><b style="color:var(--c)">${esc(f.name)}</b><div class="two"><label class="f">Invitation<select name="i_${f.id}"><option value="">No change</option><option value="add">Invite</option><option value="del">Do not invite</option></select></label><label class="f">People<input name="n_${f.id}" type="number" inputmode="numeric" min="1" max="999" placeholder="Family total"></label></div></div>`).join("")}</div>
+    <div class="meta">If People is blank, each guest’s own family total is used.${noTotal ? ` ${noTotal} of these guests have no total, so 1 person is used for them.` : ""}</div></div><div class="df"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn pri">Save update</button></div></form>`);
+  $("#gbform").onsubmit = async e => {
+    e.preventDefault(); const fd = new FormData(e.target), cat = fd.get("category").trim(), ch = S.functions.map(f => [f, fd.get("i_" + f.id), parseInt(fd.get("n_" + f.id)) || 0]).filter(x => x[1]); if (!cat && !ch.length) return toast("Choose at least one change.");
+    const said = [cat && `Category: ${cat}`, ...ch.map(([f, a, n]) => `${f.name}: ${a === "add" ? `invite ${n ? n + (n === 1 ? " person" : " people") : "the family total"}` : "do not invite"}`)].filter(Boolean).join(". "); if (!await ask(`Update ${L.length} ${L.length === 1 ? "guest" : "guests"}? ${said}.`, "Yes, update")) return;
+    const bs = $$("#gbform .df button"); bs.forEach(b => b.disabled = true); let ok = 0; const bad = [], C = cats().find(c => c.toLowerCase() === cat.toLowerCase()) || cat;
+    for (let i = 0; i < L.length; i += 6) { await Promise.all(L.slice(i, i + 6).map(async g => {
+      const p = {}; if (cat) p.category = C; if (ch.length) { p.invites = { ...g.invites }; for (const [f, a, n] of ch) { if (a === "del") delete p.invites[f.id]; else { const o = p.invites[f.id], k = Math.min(999, n || g.family || o?.n || 1); p.invites[f.id] = { ...(o || { r: "pending" }), n: k }; } } }
+      try { await db.update("guests", g.id, p, g.updated_at); ok++; GSEL.delete(g.id); } catch (x) { console.error(x); bad.push(g.name); }
+    })); bs[1].textContent = `Saving ${ok} of ${L.length}…`; }
+    await refresh().catch(console.error); $("#dlg").close(); toast(bad.length ? `${ok} updated. Not updated: ${bad.slice(0, 5).join(", ")}. They are still selected.` : `${ok} ${ok === 1 ? "guest" : "guests"} updated`);
+  };
+}
+async function restoreGuests() {
+  const L = [...GSEL].map(id => S.guests.find(g => g.id === id)).filter(Boolean); if (!await ask(`Restore ${L.length} ${L.length === 1 ? "guest" : "guests"}?`, "Restore")) return; let ok = 0; const bad = [];
+  for (const g of L) try { await db.update("guests", g.id, { deleted_at: null, delete_reason: "" }, g.updated_at); ok++; } catch (x) { console.error(x); bad.push(g.name); }
+  GSEL.clear(); await refresh(); toast(bad.length ? `${ok} restored. Not restored, because the mobile number is in use: ${bad.slice(0, 5).join(", ")}` : `${ok} restored`);
+}
 const TSEL = new Set();
 function drawBar() {
   for (const id of [...TSEL]) if (!liveT().some(t => t.id === id)) TSEL.delete(id);
-  const on = V.tab === "tasks" && V.tview === "list" && TSEL.size > 0, b = $("#bulk"); b.hidden = !on;
+  const on = V.tab === "tasks" && V.tview === "list" && TSEL.size > 0, b = $("#bulk"); if (V.tab === "guests") return; b.hidden = !on;
   if (on) b.innerHTML = `<div class="wrap"><b>${TSEL.size} selected</b><button class="btn" data-act="bulkStatus">Status</button><button class="btn" data-act="bulkAssign">Assign</button><button class="btn" data-act="bulkDel">Delete</button><button class="btn txt" data-act="bulkClear">Clear</button></div>`;
 }
 /* A status changes only after Save, never by a single click */
@@ -995,8 +1051,8 @@ function assignForm(ids) {
 }
 function deletedTasks() {
   const L = S.tasks.filter(t => t.deleted_at).sort((a, b) => b.deleted_at.localeCompare(a.deleted_at));
-  openDlg(`<form id="dtform">${head("Deleted tasks")}<div class="db">${L.map(t => `<label class="ck"><input type="checkbox" name="d" value="${t.id}"><span>${t.serial_no}. ${esc(t.title)}<br><span class="meta">Deleted ${esc(fmtAt(t.deleted_at))} by ${esc(memberName(t.updated_by))}</span></span></label>`).join("") || "No deleted tasks."}</div><div class="df"><button class="btn pri">Restore selected</button></div></form>`);
-  $("#dtform").onsubmit = e => { const ids = new FormData(e.target).getAll("d"); if (!ids.length) { e.preventDefault(); return toast("Select the tasks to restore."); } submit(e, () => db.patchTasks(ids, { deleted_at: null })); };
+  openDlg(`<form id="dtform">${head("Deleted tasks")}<div class="db">${L.map(t => `<label class="ck"><input type="checkbox" name="d" value="${t.id}"><span>${t.serial_no}. ${esc(t.title)}<br><span class="meta">Deleted ${esc(fmtAt(t.deleted_at))} by ${esc(memberName(t.updated_by))}. Reason: ${esc(t.delete_reason || "not recorded")}</span></span></label>`).join("") || "No deleted tasks."}</div><div class="df"><button class="btn pri">Restore selected</button></div></form>`);
+  $("#dtform").onsubmit = e => { const ids = new FormData(e.target).getAll("d"); if (!ids.length) { e.preventDefault(); return toast("Select the tasks to restore."); } submit(e, () => db.patchTasks(ids, { deleted_at: null, delete_reason: "" })); };
 }
 function drawTasks() {
   drawBar();
@@ -1419,8 +1475,9 @@ const A = {
   more() { V.logLimit += 200; vLog(); }, editFn(b) { fnForm(b.dataset.id); }, editCard(b) { cardForm(b.dataset.id); },
   inc(b) { step(b, 1); }, dec(b) { step(b, -1); },
   async pick() { const [c] = await navigator.contacts.select(["name", "tel"]); if (!c) return; const f = $("#gform").elements; if (c.name?.[0]) f.name.value = c.name[0]; if (c.tel?.[0]) f.mobile.value = c.tel[0]; },
-  async del(b) { const g = S.guests.find(x => x.id === b.dataset.id); if (await ask(`Delete ${g.name} from the guest list? You can restore this guest later using the “Deleted” filter.`, "Delete")) { await saveGuest(g.id, { deleted_at: new Date().toISOString() }); $("#dlg").close(); toast("Guest deleted"); } },
-  async restore(b) { await saveGuest(b.dataset.id, { deleted_at: null }); guestView(b.dataset.id); },
+  del(b) { deleteForm("guests", [b.dataset.id]); }, gDel() { deleteForm("guests", [...GSEL]); }, gEdit() { guestBulkForm(); }, gRestore() { return restoreGuests(); }, gClear() { GSEL.clear(); drawList(); },
+  why(b) { const x = $("#delform [name=why]"); x.value = b.textContent; $("#delerr").hidden = true; x.focus(); },
+  async restore(b) { await saveGuest(b.dataset.id, { deleted_at: null, delete_reason: "" }); guestView(b.dataset.id); },
   async delFn(b) { const f = S.functions.find(x => x.id === b.dataset.id), n = live().filter(g => g.invites?.[f.id]).length; if (await ask(`Delete the function “${f.name}”? It has ${n} guest ${n === 1 ? "entry" : "entries"}. This cannot be undone.`, "Delete")) { await db.remove("functions", f.id); if (V.fn === f.id) V.fn = ""; await refresh(); $("#dlg").close(); } },
   async delCard(b) { const c = S.cards.find(x => x.id === b.dataset.id); if (await ask(`Delete the card “${c.title}”? Links already sent to guests will stop working. This cannot be undone.`, "Delete")) { await db.remove("cards", c.id); await db.removeFile(c.path).catch(console.error); await refresh(); $("#dlg").close(); } },
   wa(b) { sendView(b.dataset.id); }, lang(b) { const id = SEND.id; sendView(id, { lang: b.dataset.v }); },
@@ -1446,21 +1503,21 @@ const A = {
   tfil(b) { if (V.tview === "plan") { V.tview = "list"; V.tfil = b.dataset.v; vTasks(); } else { V.tfil = V.tfil === b.dataset.v ? "" : b.dataset.v; drawTasks(); } }, editT(b) { taskForm(b.dataset.id); }, starter() { starterView(); }, taskCsv,
   statusT(b) { statusForm([b.dataset.id]); }, bulkStatus() { statusForm([...TSEL]); }, bulkAssign() { assignForm([...TSEL]); }, bulkClear() { TSEL.clear(); drawTasks(); }, trashT() { deletedTasks(); },
   selGroup(b) { const ids = b.dataset.ids.split(","), off = ids.every(i => TSEL.has(i)); ids.forEach(i => off ? TSEL.delete(i) : TSEL.add(i)); drawTasks(); },
-  async bulkDel() { const n = TSEL.size; if (await ask(`Delete ${n} selected ${n === 1 ? "task" : "tasks"}? You can bring them back from “Deleted tasks”.`, "Delete")) { await db.patchTasks([...TSEL], { deleted_at: new Date().toISOString() }); TSEL.clear(); await refresh(); toast(`${n} ${n === 1 ? "task" : "tasks"} deleted`); } },
+  bulkDel() { deleteForm("tasks", [...TSEL]); },
   tview(b) { V.tview = b.dataset.v; vTasks(); }, editR(b) { ritualForm(b.dataset.id); }, openR(b) { ritualView(b.dataset.id); }, moreR() { moreRituals(); }, ideasR(b) { ideasView([b.dataset.id]); }, allIdeas() { ideasView(liveR().map(x => x.id)); },
   sharePlan() { planShare(); }, plang(b) { planShare(b.dataset.v); }, pgo() { window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent($("#ptext").value)}`, "_blank", "noopener"); },
-  async delR(b) { const x = S.events.find(e => e.id === b.dataset.id), n = tasksOf(x).length; if (await ask(`Delete the ritual “${x.title}”?${n ? ` Its ${n} ${n === 1 ? "task" : "tasks"} will stay in the task list.` : ""}`, "Delete")) { await db.update("events", x.id, { deleted_at: new Date().toISOString() }, x.updated_at); await refresh(); $("#dlg").close(); toast("Ritual deleted"); } },
+  delR(b) { deleteForm("events", [b.dataset.id]); },
   remind(b) { remindView(b.dataset.p); }, rlang(b) { const m = $("#rmob").value; remindView($("[data-rp]").dataset.rp, b.dataset.v); $("#rmob").value = m; },
   async rgo() {
     const m = phone($("#rmob").value), p = $("[data-rp]").dataset.rp; if (!phoneOk(m)) return toast("Enter a valid mobile number."); window.open(waLink(m, $("#rtext").value), "_blank", "noopener");
     if (m !== personMobile(p)) { for (const t of liveT().filter(t => samePerson(t.person, p) && t.status !== "yes")) await db.update("tasks", t.id, { mobile: m }, t.updated_at); await refresh(); } $("#dlg").close();
   },
-  async delT(b) { const t = S.tasks.find(x => x.id === b.dataset.id); if (await ask(`Delete the task “${t.title}”?`, "Delete")) { await db.update("tasks", t.id, { deleted_at: new Date().toISOString() }, t.updated_at); await refresh(); $("#dlg").close(); toast("Task deleted"); } },
+  delT(b) { deleteForm("tasks", [b.dataset.id]); },
   editTpl(b) { tplForm(b.dataset.id); }, names() { namesView(); },
   async resetTpl(b) { if (await ask("Remove your changes to this message? A message you created will be deleted.", "Continue")) { const t = { ...S.settings.templates }; delete t[b.dataset.id]; await db.update("settings", 1, { templates: t }); await refresh(); $("#dlg").close(); } },
   editV(b) { vendorForm(b.dataset.id); }, openV(b) { vendorView(b.dataset.id); }, editE(b) { expenseForm(b.dataset.id); }, pay(b) { expenseForm(null, b.dataset.v); }, moneyCsv,
-  async delV(b) { const v = S.vendors.find(x => x.id === b.dataset.id); if (paysOf(v).length) return toast("Delete this vendor’s payments first, so that paid amounts are not lost."); if (await ask(`Delete the vendor ${v.name}?`, "Delete")) { await db.update("vendors", v.id, { deleted_at: new Date().toISOString() }, v.updated_at); await refresh(); $("#dlg").close(); toast("Vendor deleted"); } },
-  async delE(b) { const e = S.expenses.find(x => x.id === b.dataset.id); if (await ask(`Delete ${e.title}, ${rs(+e.amount)}?`, "Delete")) { await db.update("expenses", e.id, { deleted_at: new Date().toISOString() }, e.updated_at); await refresh(); $("#dlg").close(); toast("Deleted"); } },
+  async delV(b) { const v = S.vendors.find(x => x.id === b.dataset.id); if (paysOf(v).length) return toast("Delete this vendor’s payments first, so that paid amounts are not lost."); deleteForm("vendors", [v.id]); },
+  delE(b) { deleteForm("expenses", [b.dataset.id]); },
   async file(b) {
     const g = S.guests.find(x => x.id === b.dataset.id), cs = chosen(g); if (!cs.length) return toast("Select at least one card.");
     const files = await Promise.all(cs.map(getFile));
@@ -1482,6 +1539,8 @@ document.addEventListener("change", async e => {
   try {
     if (m) { V[m] = t.value; drawList(); }
     else if (t.id === "tper") { V.tper = t.value; drawTasks(); }
+    else if (t.dataset.gsel) { t.checked ? GSEL.add(t.dataset.gsel) : GSEL.delete(t.dataset.gsel); const L = filtered(); $("#gall").checked = L.every(g => GSEL.has(g.id)); drawGuestBar(L); }
+    else if (t.id === "gall") { filtered().forEach(g => t.checked ? GSEL.add(g.id) : GSEL.delete(g.id)); drawList(); $("#gall").focus({ preventScroll: true }); }
     else if (t.dataset.tsel) { t.checked ? TSEL.add(t.dataset.tsel) : TSEL.delete(t.dataset.tsel); const y = scrollY; drawTasks(); scrollTo(0, y); $(`[data-tsel="${t.dataset.tsel}"]`)?.focus({ preventScroll: true }); }
     else if (t.id === "dim") { V.dim = t.value; vSummary(); }
     else if (t.id === "lby") { V.logBy = t.value; vLog(); }

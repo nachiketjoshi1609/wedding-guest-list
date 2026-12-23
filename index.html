@@ -155,6 +155,7 @@ body[data-tab=login]>header{display:none}
 .prog{height:12px;background:#EFDCC0;border-radius:6px;overflow:hidden}.prog span{display:block;height:100%;background:var(--ok)}
 .tg{margin:18px 0 7px;color:var(--kanku)}.tg.bad{color:#A01313}
 .tk{display:flex;align-items:center;padding-left:14px}.tk .g{flex:1;min-width:0;padding-inline:12px 8px}.tk>select{width:auto;flex:none;margin-right:10px;padding-inline:6px;font-size:14px}.tk.done .nm{text-decoration:line-through;color:var(--mute)}.tk>input{width:26px;height:26px}
+.rit{grid-template-columns:84px 1fr!important}.rit .tm{grid-row:1/4;font-weight:600;color:var(--kanku);font-variant-numeric:tabular-nums;font-size:15px;padding-top:1px}.rit .nm,.rit .meta{grid-column:2}
 </style>
 </head>
 <body data-tab="login">
@@ -196,8 +197,8 @@ const SIDES = ["Groom's side", "Bride's side"];
 const RS = { pending: "Awaiting reply", yes: "Attending", no: "Not attending" };
 const MAX_FILE = 15 * 1024 * 1024, TYPES = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
-const S = { me: null, members: [], vendors: [], expenses: [], tasks: [], functions: [], guests: [], cards: [], settings: { title: "", message: "" }, log: [] };
-const V = { tab: "guests", fn: "", q: "", by: "", cat: "", status: "", sort: "serial", dim: "category", tfil: "", tper: "", logBy: "", logLimit: 100, last: null };
+const S = { me: null, members: [], vendors: [], expenses: [], tasks: [], events: [], functions: [], guests: [], cards: [], settings: { title: "", message: "" }, log: [] };
+const V = { tab: "guests", fn: "", q: "", by: "", cat: "", status: "", sort: "serial", dim: "category", tview: "list", tfil: "", tper: "", logBy: "", logLimit: 100, last: null };
 const fnColor = id => `--c:var(--f${Math.max(0, S.functions.findIndex(f => f.id === id)) % 6})`;
 const memberName = id => S.members.find(m => m.user_id === id)?.name || (id ? "Former member" : "Dashboard");
 const live = () => S.guests.filter(g => !g.deleted_at);
@@ -263,9 +264,9 @@ function supaStore(cfg) {
     async signIn(email, password) { return ok(await sb.auth.signInWithPassword({ email, password })).user; },
     async signOut() { await sb.auth.signOut({ scope: "local" }); },
     async load() {
-      let needUpdate = false, needTasks = false; const extra = t => all(t, "created_at").catch(e => { if (!/PGRST205|42P01/.test(e.code)) throw e; t === "tasks" ? needTasks = true : needUpdate = true; return []; });
-      const [members, functions, guests, cards, settings, vendors, expenses, tasks] = await Promise.all([all("members", "name"), all("functions", "sort"), all("guests", "name"), all("cards", "title"), all("settings", "id"), extra("vendors"), extra("expenses"), extra("tasks")]);
-      return { members, functions, guests, cards, settings: settings[0] || { title: "" }, vendors, expenses, tasks, needUpdate, needTasks };
+      let needUpdate = false, needTasks = false; const extra = t => all(t, "created_at").catch(e => { if (!/PGRST205|42P01/.test(e.code)) throw e; t === "tasks" || t === "events" ? needTasks = true : needUpdate = true; return []; });
+      const [members, functions, guests, cards, settings, vendors, expenses, tasks, events] = await Promise.all([all("members", "name"), all("functions", "sort"), all("guests", "name"), all("cards", "title"), all("settings", "id"), extra("vendors"), extra("expenses"), extra("tasks"), extra("events")]);
+      return { members, functions, guests, cards, settings: settings[0] || { title: "" }, vendors, expenses, tasks, events, needUpdate, needTasks };
     },
     async insert(t, row) { return ok(await sb.from(t).insert(row).select().single()); },
     async update(t, id, patch, seen) {
@@ -286,32 +287,33 @@ function supaStore(cfg) {
     },
     listen(cb) {
       const ch = sb.channel("guest-app");
-      for (const t of ["guests", "functions", "cards", "settings", "vendors", "expenses", "tasks"]) ch.on("postgres_changes", { event: "*", schema: "public", table: t }, cb);
+      for (const t of ["guests", "functions", "cards", "settings", "vendors", "expenses", "tasks", "events"]) ch.on("postgres_changes", { event: "*", schema: "public", table: t }, cb);
       ch.subscribe();
     }
   };
 }
 
 /* ------------------------------ DATA: Demo ------------------------------ */
+const SEED = [["Mehndi", "મહેંદી", "2027-01-30", "16:00"], ["Gruh Shanti", "ગ્રહ શાંતિ", "2027-01-31", "08:00"], ["Lagna Receive", "લગ્ન વધાવવા", "2027-01-31", ""], ["Lunch", "ભોજન", "2027-01-31", ""], ["Pithi", "પીઠી", "2027-01-31", ""], ["Var Chadhavo (from home)", "વર ચઢાવો (ઘરેથી)", "2027-02-02", "14:00"], ["Safa Wearing and Varghoda Preparation", "સાફા બંધન અને વરઘોડાની તૈયારી", "2027-02-02", "16:00"], ["Jaan Aagman (Arrival)", "જાન આગમન", "2027-02-02", "17:00"], ["Varmala (on stage)", "વરમાળા (સ્ટેજ પર)", "2027-02-02", "17:30"], ["Lagna Muhurat", "લગ્ન મુહૂર્ત", "2027-02-02", "19:30"], ["Jaan Vidaay", "જાન વિદાય", "2027-02-02", "22:30"]];
 function demoStore() {
   const now = () => new Date().toISOString(), D = {}, files = {}; let user = "u1", n = 0;
   D.members = [["u1", "Person 1"], ["u2", "Person 2"], ["u3", "Person 3"]].map(([user_id, name]) => ({ user_id, name }));
   D.functions = [["Pre-Wedding Event", "2027-02-10", "7:00 PM"], ["Wedding Ceremony", "2027-02-12", "10:30 AM"], ["Reception", "2027-02-14", "7:30 PM"]].map((x, i) => ({ id: "f" + i, name: x[0], event_date: x[1], event_time: x[2], venue: "Demo Hall", sort: i }));
   D.settings = { id: 1, title: "Our Wedding", message: "Dear {name},\n\nWe are delighted to invite you to our wedding celebrations.\n\n{functions}\n\nInvitation:\n{links}\n\nWe look forward to celebrating with you." };
-  D.settings.host_gu = "જોશી પરિવાર"; D.settings.host_en = "Joshi Family"; D.settings.lang = "gu"; D.settings.budget = 1500000; D.vendors = []; D.expenses = []; D.tasks = [];
+  D.settings.host_gu = "જોશી પરિવાર"; D.settings.host_en = "Joshi Family"; D.settings.lang = "gu"; D.settings.budget = 1500000; D.vendors = []; D.expenses = []; D.tasks = []; D.events = [];
   D.log = []; D.cards = []; D.guests = [];
   const put = (action, t, r, changes = {}) => D.log.unshift({ id: ++n, at: now(), user_id: user, user_name: memberN(user), action, entity: t, entity_id: String(r.id), label: r.name || r.title || "", changes });
   const chk = r => { const x = r.mobile && D.guests.find(y => y.id !== r.id && !y.deleted_at && y.mobile === r.mobile); if (x) throw new Error("DUPLICATE_MOBILE: " + x.name); };
   const memberN = id => D.members.find(m => m.user_id === id).name;
   const api = {
     async session() { return { id: user }; }, async signOut() { }, setUser(u) { user = u; },
-    async load() { return structuredClone({ members: D.members, functions: D.functions, guests: D.guests.toSorted((a, b) => a.name.localeCompare(b.name)), cards: D.cards, settings: D.settings, vendors: D.vendors, expenses: D.expenses, tasks: D.tasks }); },
+    async load() { return structuredClone({ members: D.members, functions: D.functions, guests: D.guests.toSorted((a, b) => a.name.localeCompare(b.name)), cards: D.cards, settings: D.settings, vendors: D.vendors, expenses: D.expenses, tasks: D.tasks, events: D.events }); },
     async insert(t, row) {
       const r = { id: uid(), ...structuredClone(row) };
       if (t === "guests") chk(r);
       if (t === "guests") Object.assign(r, { created_by: user, created_at: now(), updated_by: user, updated_at: now() + ++n, sent_at: r.sent_at ?? null, sent_by: r.sent_at ? user : null, sent_functions: r.sent_at ? Object.keys(r.invites) : null, deleted_at: null, rsvp: r.rsvp ?? false, hotel: r.hotel ?? "", serial_no: r.serial_no ?? Math.max(0, ...D.guests.map(x => x.serial_no)) + 1 });
-      if (t === "tasks") Object.assign(r, { serial_no: Math.max(0, ...D.tasks.map(x => x.serial_no)) + 1, status: r.status || "no", priority: "normal", note: r.note || "" });
-      if (t === "vendors" || t === "expenses" || t === "tasks") Object.assign(r, { created_by: user, created_at: now(), updated_by: user, updated_at: now() + ++n, deleted_at: null });
+      if (t === "tasks") Object.assign(r, { serial_no: Math.max(0, ...D.tasks.map(x => x.serial_no)) + 1, status: r.status || "no", priority: "normal", note: r.note || "", event_id: r.event_id || null });
+      if (t === "vendors" || t === "expenses" || t === "tasks" || t === "events") Object.assign(r, { created_by: user, created_at: now(), updated_by: user, updated_at: now() + ++n, deleted_at: null });
       D[t].push(r); put("insert", t, r); return structuredClone(r);
     },
     async update(t, id, patch, seen) {
@@ -322,7 +324,7 @@ function demoStore() {
       Object.assign(r, structuredClone(patch));
       if (t === "guests") { r.updated_by = user; r.updated_at = now() + ++n; if ("sent_at" in ch) { r.sent_by = r.sent_at ? user : null; r.sent_functions = r.sent_at ? Object.keys(r.invites) : null; } }
       if (t === "tasks" && "status" in ch) { r.completed_at = r.status === "yes" ? now() : null; r.completed_by = r.status === "yes" ? user : null; }
-      if (t === "vendors" || t === "expenses" || t === "tasks") { r.updated_by = user; r.updated_at = now() + ++n; }
+      if (t === "vendors" || t === "expenses" || t === "tasks" || t === "events") { r.updated_by = user; r.updated_at = now() + ++n; }
       if (Object.keys(ch).length) put("deleted_at" in ch ? (r.deleted_at ? "delete" : "restore") : "update", t, r, structuredClone(ch));
       return structuredClone(r);
     },
@@ -348,6 +350,7 @@ function demoStore() {
       D.cards.push({ id: uid(), title, path, file_name: title + ".png", mime: "image/png", function_ids: ids });
     }
     for (const [name, service, f, ev, dd, pay] of [["Demo Caterers", "Catering", 450000, "2027-02-12", "2027-02-05", 150000], ["Demo Studio", "Photography and Video", 120000, "2027-02-12", "2026-12-15", 40000]]) { const v = await api.insert("vendors", { name, service, mobile: "", final_amount: f, booked_on: "2026-12-01", event_date: ev, due_date: dd, function_ids: ["f1"], note: "" }); await api.insert("expenses", { vendor_id: v.id, title: "Advance", category: service, amount: pay, paid_on: "2026-12-01", mode: "UPI", paid_by: "Person 1", note: "" }); }
+    for (const [i, [title, title_gu, event_date, start_time]] of SEED.entries()) await api.insert("events", { title, title_gu, event_date, start_time, place: "", person: "", note: "", sort: i + 1 });
     for (const [title, person, deadline] of [["Confirm the caterer", "Person 1", "2026-12-20"], ["Book hotel rooms", "Person 2", addDays(today(), 4)], ["Buy ritual items", "", null]]) await api.insert("tasks", { title, person, mobile: "", deadline });
     await api.insert("expenses", { vendor_id: null, title: "Demo shopping", category: "Clothing", amount: 35000, paid_on: "2026-12-10", mode: "Cash", paid_by: "Person 2", note: "" });
     user = "u1";
@@ -364,7 +367,7 @@ function fail(e) {
   if (e?.conflict) { toast("Someone else has just updated this entry. The latest details are now loaded. Please try again."); return refresh(); }
   const dm = dupMsg(e); if (dm) return toast(dm);
   if (/JWT|session/i.test(e?.message || "")) { toast("Your session has expired. Please sign in again."); return; }
-  if (/serial_no|relation|family|rsvp|hotel|sent_functions|name_gu|venue_gu|map_url|title|lang|templates|host_|budget|vendors|expenses|tasks/.test(e?.message || "") && /column|schema/.test(e.message)) { toast("Database update required. Run supabase-update-6.sql in Supabase first."); return; }
+  if (/serial_no|relation|family|rsvp|hotel|sent_functions|name_gu|venue_gu|map_url|title|lang|templates|host_|budget|vendors|expenses|tasks|event_id|events/.test(e?.message || "") && /column|schema/.test(e.message)) { toast("Database update required. Run supabase-update-7.sql in Supabase first."); return; }
   toast(navigator.onLine === false ? "You are offline. Changes were not saved." : "Something went wrong: " + (e?.message || "unknown error"));
 }
 function ask(msg, okText, danger) {
@@ -379,7 +382,7 @@ async function refresh() { Object.assign(S, await db.load()); render(); }
 async function softRefresh() {
   Object.assign(S, await db.load());
   if (V.tab === "guests" && $("#list")) { $(".tickets").outerHTML = tickets(); drawList(); }
-  else if (V.tab === "tasks" && $("#tlist")) { drawTasks(); badge(); }
+  else if (V.tab === "tasks" && $("#ttop")) { drawTasks(); badge(); }
   else if (V.tab === "money" && document.activeElement?.name === "budget") return;
   else if (V.tab === "setup" && $$("#setForm input, #setForm textarea").some(x => x.value !== x.defaultValue || x === document.activeElement)) return;
   else if (V.tab !== "log" || V.logLimit === 100) render();
@@ -478,7 +481,7 @@ function vSetup() {
   ${coverage()}
   ${msgPanel()}`;
 }
-const FIELD = { name: "Name", mobile: "Mobile", place: "Place", side: "Side", category: "Category", relation: "Relation", family: "Total", serial_no: "Sr. no.", rsvp: "RSVP confirmed", hotel: "Hotel required", note: "Remarks", event_date: "Date", event_time: "Time", venue: "Venue", title: "Title", message: "Message", name_gu: "Name in Gujarati", venue_gu: "Venue in Gujarati", map_url: "Google Maps link", lang: "Message language", host_gu: "Host family (Gujarati)", host_en: "Host family (English)", budget: "Budget", service: "Service", final_amount: "Final amount", booked_on: "Booked on", due_date: "Balance due on", person: "Responsible person", deadline: "Deadline", status: "Completed", priority: "Priority", amount: "Amount", paid_on: "Paid on", mode: "Payment method", paid_by: "Paid by", function_ids: "Functions", path: "File", sort: "Order" };
+const FIELD = { name: "Name", mobile: "Mobile", place: "Place", side: "Side", category: "Category", relation: "Relation", family: "Total", serial_no: "Sr. no.", rsvp: "RSVP confirmed", hotel: "Hotel required", note: "Remarks", event_date: "Date", event_time: "Time", venue: "Venue", title: "Title", message: "Message", name_gu: "Name in Gujarati", venue_gu: "Venue in Gujarati", map_url: "Google Maps link", lang: "Message language", host_gu: "Host family (Gujarati)", host_en: "Host family (English)", budget: "Budget", service: "Service", final_amount: "Final amount", booked_on: "Booked on", due_date: "Balance due on", person: "Responsible person", start_time: "Time", title_gu: "Name in Gujarati", deadline: "Deadline", status: "Completed", priority: "Priority", amount: "Amount", paid_on: "Paid on", mode: "Payment method", paid_by: "Paid by", function_ids: "Functions", path: "File", sort: "Order" };
 const fnName = id => S.functions.find(f => f.id === id)?.name || "Deleted function";
 function describe(l) {
   const out = [];
@@ -489,14 +492,14 @@ function describe(l) {
       const x = a?.[id], y = b?.[id]; if (JSON.stringify(x) === JSON.stringify(y)) continue;
       const t = v => v ? `${v.n} ${v.n === 1 ? "person" : "people"}, ${v.r === "yes" ? "actual " + (v.a ?? v.n) : RS[v.r] || ""}` : "not invited"; out.push(`${fnName(id)}: ${t(x)} → ${t(y)}`);
     } else if (k === "function_ids") out.push("Functions: " + (b || []).map(fnName).join(", "));
-    else if (k === "vendor_id") continue; else if (k === "templates") out.push("WhatsApp messages updated");
+    else if (k === "vendor_id" || k === "sort") continue; else if (k === "event_id") out.push("Ritual: " + (S.events.find(x => x.id === b)?.title || "none")); else if (k === "templates") out.push("WhatsApp messages updated");
     else if (k === "message" || k === "path") out.push(FIELD[k] + " updated");
     else if (k === "rsvp") out.push(b ? "RSVP confirmed" : "RSVP marked as not confirmed");
     else out.push(`${FIELD[k] || k}: ${a === "" || a == null ? "blank" : a} → ${b === "" || b == null ? "blank" : b}`);
   }
   return out;
 }
-const ACT = { insert: "added", update: "updated", delete: "deleted", restore: "restored" }, ENT = { guests: "", functions: "function ", cards: "card ", settings: "settings ", vendors: "vendor ", expenses: "expense ", tasks: "task " };
+const ACT = { insert: "added", update: "updated", delete: "deleted", restore: "restored" }, ENT = { guests: "", functions: "function ", cards: "card ", settings: "settings ", vendors: "vendor ", expenses: "expense ", tasks: "task ", events: "ritual " };
 const logRow = (l, link) => `<li class="log ${l.action === "delete" ? "del" : ""}"><b>${esc(l.user_name)}</b> ${ACT[l.action] || esc(l.action)} ${ENT[l.entity] ?? ""}<b>${esc(l.label)}</b><div class="ch">${describe(l).map(esc).join("<br>")}</div><div class="row meta">${esc(fmtAt(l.at))}${link && l.entity === "guests" ? `<button class="btn txt" data-act="open" data-id="${esc(l.entity_id)}">View guest</button>` : ""}</div></li>`;
 async function vLog() {
   $("#main").innerHTML = `<section class="panel"><div class="row"><h2 class="grow" style="margin:0">Activity history</h2><select id="lby" style="width:auto" aria-label="Person">${opts(S.members.map(m => [m.user_id, m.name]), V.logBy, "Everyone")}</select></div></section><ul class="list" id="loglist"><li class="empty">Loading…</li></ul>`;
@@ -843,7 +846,7 @@ function totals() {
   return { cost: sum("cost") + other, paid: sum("paid") + other, bal: sum("bal"), other, budget: +S.settings.budget || 0 };
 }
 function vMoney() {
-  if (S.needUpdate) { $("#main").innerHTML = `<section class="panel"><h2>Expenses</h2><div class="note">Database update required. Run supabase-update-6.sql in Supabase, then reload this page.</div></section>`; return; }
+  if (S.needUpdate) { $("#main").innerHTML = `<section class="panel"><h2>Expenses</h2><div class="note">Database update required. Run supabase-update-7.sql in Supabase, then reload this page.</div></section>`; return; }
   const t = totals(), L = liveV().sort((a, b) => (a.service || "").localeCompare(b.service || "") || a.name.localeCompare(b.name)), O = liveE().filter(e => !e.vendor_id).sort((a, b) => (b.paid_on || "").localeCompare(a.paid_on || ""));
   const up = L.map(v => ({ v, d: due(v) })).filter(x => x.d.bal && x.v.due_date).sort((a, b) => a.v.due_date.localeCompare(b.v.due_date)), cat = new Map();
   for (const v of L) cat.set(v.service || "Other", (cat.get(v.service || "Other") || 0) + due(v).cost); for (const e of O) cat.set(e.category || "Other", (cat.get(e.category || "Other") || 0) + +e.amount);
@@ -919,12 +922,13 @@ function badge() {
   b.innerHTML = `Tasks${n ? ` <span class="bdg" aria-label="${n} overdue">${n}</span>` : ""}`;
 }
 function vTasks() {
-  if (S.needTasks) { $("#main").innerHTML = `<section class="panel"><h2>Tasks</h2><div class="note">Database update required. Run supabase-update-6.sql in Supabase, then reload this page.</div></section>`; return; }
-  $("#main").innerHTML = `<div id="ttop"></div>
+  if (S.needTasks) { $("#main").innerHTML = `<section class="panel"><h2>Tasks</h2><div class="note">Database update required. Run supabase-update-7.sql in Supabase, then reload this page.</div></section>`; return; }
+  $("#main").innerHTML = `<div id="ttop"></div><div class="seg" role="group" aria-label="View" style="margin-bottom:14px"><button data-act="tview" data-v="list" aria-pressed="${V.tview === "list"}">Tasks</button><button data-act="tview" data-v="plan" aria-pressed="${V.tview === "plan"}">Schedule</button></div>${V.tview === "plan" ? `<div id="plan"></div>` : `
   <form class="panel" id="qform"><label class="f" for="qt">Add tasks quickly<span class="meta" style="display:block;font-weight:400">Write one task on each line. Add the person and deadline now or later.</span></label><textarea id="qt" rows="2" placeholder="Confirm the caterer&#10;Book the priest"></textarea>
     <div class="two" style="margin-top:8px"><label class="f">Responsible person<input id="qp" list="tp" autocomplete="off"></label><label class="f">Deadline<input id="qd" type="date"></label></div>
     <div class="row" style="margin-top:10px"><button class="btn pri grow">Add tasks</button><button type="button" class="btn" data-act="starter">Suggested tasks</button></div></form>
-  <datalist id="tp">${people2().map(p => `<option value="${esc(p)}">`).join("")}</datalist><div id="tlist"></div>`;
+  <datalist id="tp">${people2().map(p => `<option value="${esc(p)}">`).join("")}</datalist><div id="tlist"></div>`}`;
+  if (V.tview === "plan") return drawTasks();
   $("#qform").onsubmit = async e => {
     e.preventDefault(); const seen = new Set(), lines = $("#qt").value.split("\n").map(s => s.replace(/^\s*(\d+[.)]|[-•*])\s*/, "").trim().slice(0, 300)).filter(s => s && !seen.has(s.toLowerCase()) && seen.add(s.toLowerCase())); if (!lines.length) return toast("Write at least one task.");
     const old = new Set(liveT().filter(t => t.status !== "yes").map(t => t.title.trim().toLowerCase())), fresh = lines.filter(l => !old.has(l.toLowerCase())), b = $("#qform .pri"), person = $("#qp").value.trim(), deadline = $("#qd").value || null; b.disabled = true;
@@ -936,13 +940,14 @@ function drawTasks() {
   const all = liveT(), done = all.filter(t => t.status === "yes").length, late = all.filter(isLate).length, week = all.filter(t => t.status !== "yes" && t.deadline && daysTo(t.deadline) >= 0 && daysTo(t.deadline) <= 7).length;
   const tile = (k, l, n, c) => `<button class="ticket" style="--c:var(--${c})" data-act="tfil" data-v="${k}" aria-pressed="${V.tfil === k}"><span class="n">${l}</span><b>${n}</b></button>`;
   $("#ttop").innerHTML = `<div class="tickets four">${tile("open", "To do", all.length - done, "f1")}${tile("late", "Overdue", late, "f0")}${tile("week", "Next 7 days", week, "f2")}${tile("yes", "Completed", done, "f3")}</div>${all.length ? `<div class="prog" role="img" aria-label="${done} of ${all.length} tasks completed"><span style="width:${done / all.length * 100}%"></span></div><p class="meta" style="margin:6px 0 14px">${done} of ${all.length} tasks completed</p>` : ""}`;
+  if ($("#plan")) return drawPlan(); if (!$("#tlist")) return;
   const L = all.filter(t => (!V.tper || samePerson(t.person, V.tper === "-" ? "" : V.tper)) && (V.tfil === "open" ? t.status !== "yes" : V.tfil === "late" ? isLate(t) : V.tfil === "week" ? t.status !== "yes" && t.deadline && daysTo(t.deadline) >= 0 && daysTo(t.deadline) <= 7 : V.tfil === "yes" ? t.status === "yes" : true))
     .sort((a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999") || (b.priority === "high") - (a.priority === "high") || a.serial_no - b.serial_no);
   const G = [["Overdue", isLate], ["Today", t => t.deadline && daysTo(t.deadline) === 0], ["Next 7 days", t => t.deadline && daysTo(t.deadline) <= 7], ["Later", t => t.deadline], ["No deadline", () => true]], out = new Map([...G.map(g => [g[0], []]), ["Completed", []]]);
   for (const t of L) out.get(t.status === "yes" ? "Completed" : G.find(g => g[1](t))[0]).push(t);
   const P = people2().filter(p => all.some(t => samePerson(t.person, p))), pr = P.map(p => { const M = all.filter(t => samePerson(t.person, p)); return { p, n: M.length, d: M.filter(t => t.status === "yes").length, l: M.filter(isLate).length }; });
   $("#tlist").innerHTML = `<div class="row" style="margin-bottom:10px"><select id="tper" class="grow" style="width:auto" aria-label="Responsible person">${opts([...P.map(p => [p, p]), ["-", "Not assigned"]], V.tper, "Everyone")}</select>${V.tfil ? `<button class="btn" data-act="tfil" data-v="${V.tfil}">Show all</button>` : ""}</div>
-  ${[...out].filter(([, l]) => l.length).map(([k, l]) => `<h3 class="tg ${k === "Overdue" ? "bad" : ""}">${k} (${l.length})</h3><ul class="list">${l.map(t => `<li class="tk ${t.status === "yes" ? "done" : ""}"><input type="checkbox" data-tdone="${t.id}" ${t.status === "yes" ? "checked" : ""} aria-label="Completed: ${esc(t.title)}"><button class="g" data-act="editT" data-id="${t.id}"><span class="nm"><span class="meta">${t.serial_no}.</span> ${esc(t.title)}</span><span class="st ${t.status === "yes" ? "ok" : ""}">${t.priority === "high" && t.status !== "yes" ? "Urgent" : ""}</span><span class="meta" ${isLate(t) ? `style="color:#A01313;font-weight:600"` : ""}>${esc(whenText(t))}</span><span class="meta"></span><span class="meta" style="grid-column:1/-1">${esc(t.person || "Not assigned")}${t.note ? " · " + esc(t.note) : ""}</span></button><select data-tst="${t.id}" aria-label="Completed status: ${esc(t.title)}">${Object.entries(DONE).map(([k, n]) => `<option value="${k}" ${t.status === k ? "selected" : ""}>${n}</option>`).join("")}</select></li>`).join("")}</ul>`).join("") || `<ul class="list"><li class="empty">${all.length ? "No tasks match this filter." : "No tasks yet. Write them above, or select “Suggested tasks” for a ready wedding checklist."}</li></ul>`}
+  ${[...out].filter(([, l]) => l.length).map(([k, l]) => `<h3 class="tg ${k === "Overdue" ? "bad" : ""}">${k} (${l.length})</h3><ul class="list">${l.map(t => `<li class="tk ${t.status === "yes" ? "done" : ""}"><input type="checkbox" data-tdone="${t.id}" ${t.status === "yes" ? "checked" : ""} aria-label="Completed: ${esc(t.title)}"><button class="g" data-act="editT" data-id="${t.id}"><span class="nm"><span class="meta">${t.serial_no}.</span> ${esc(t.title)}</span><span class="st ${t.status === "yes" ? "ok" : ""}">${t.priority === "high" && t.status !== "yes" ? "Urgent" : ""}</span><span class="meta" ${isLate(t) ? `style="color:#A01313;font-weight:600"` : ""}>${esc(whenText(t))}</span><span class="meta"></span><span class="meta" style="grid-column:1/-1">${esc(t.person || "Not assigned")}${S.events.some(x => x.id === t.event_id && !x.deleted_at) ? " · " + esc(S.events.find(x => x.id === t.event_id).title) : ""}${t.note ? " · " + esc(t.note) : ""}</span></button><select data-tst="${t.id}" aria-label="Completed status: ${esc(t.title)}">${Object.entries(DONE).map(([k, n]) => `<option value="${k}" ${t.status === k ? "selected" : ""}>${n}</option>`).join("")}</select></li>`).join("")}</ul>`).join("") || `<ul class="list"><li class="empty">${all.length ? "No tasks match this filter." : "No tasks yet. Write them above, or select “Suggested tasks” for a ready wedding checklist."}</li></ul>`}
   ${pr.length ? `<section class="panel" style="margin-top:20px"><h2>Responsibilities</h2>${pr.map(x => `<div class="item"><div><b>${esc(x.p)}</b><div class="meta">${x.d} of ${x.n} completed${x.l ? ` · <span style="color:#A01313;font-weight:600">${x.l} overdue</span>` : ""}</div></div>${x.d < x.n ? `<button class="btn" data-act="remind" data-p="${esc(x.p)}">Remind</button>` : `<span class="st" style="color:var(--ok);font-weight:600">✓ All done</span>`}</div>`).join("")}</section>` : ""}
   ${all.length ? `<div class="row" style="margin-top:14px"><button class="btn" data-act="taskCsv">Download for Excel (CSV)</button></div>` : ""}`;
 }
@@ -952,17 +957,18 @@ async function saveTask(id, patch) {
   if (V.tab === "tasks") drawTasks(); badge();
 }
 function taskForm(id) {
-  const t = S.tasks.find(x => x.id === id); if (!t || t.deleted_at) return toast("Task not found.");
+  const t = S.tasks.find(x => x.id === id); if (!t || t.deleted_at) return toast("Task not found."); const fromR = $("#dlg").open ? $("#dlg [data-rit]")?.dataset.rit : null;
   openDlg(`<form id="tkform">${head("Task " + t.serial_no)}<div class="db"><label class="f">Task<textarea name="title" rows="2" required>${esc(t.title)}</textarea></label>
     <div class="two"><label class="f">Responsible person<input name="person" list="tp" value="${esc(t.person)}" autocomplete="off"></label><label class="f">Person’s mobile no.<input name="mobile" type="tel" value="${esc(t.mobile ? (t.mobile.startsWith("91") && t.mobile.length === 12 ? t.mobile.slice(2) : "+" + t.mobile) : "")}" autocomplete="off"></label></div>
     <div class="two"><label class="f">Deadline<input name="deadline" type="date" value="${esc(t.deadline)}"></label><label class="f">Completed<select name="status">${Object.entries(DONE).map(([k, n]) => `<option value="${k}" ${t.status === k ? "selected" : ""}>${n}</option>`).join("")}</select></label></div>
+    <label class="f">Ritual<select name="event_id">${opts(liveR().map(x => [x.id, x.title]), t.event_id, "General")}</select></label>
     <label class="ck"><input type="checkbox" name="high" ${t.priority === "high" ? "checked" : ""}>Urgent</label><label class="f">Remarks<textarea name="note" rows="3">${esc(t.note)}</textarea></label><div class="err" id="tkerr" role="alert" hidden></div>
     <div class="meta">Added by <b>${esc(memberName(t.created_by))}</b>, ${esc(fmtAt(t.created_at))}${t.completed_at ? `. Completed by <b>${esc(memberName(t.completed_by))}</b>, ${esc(fmtAt(t.completed_at))}` : ""}</div></div>
     <div class="df"><button type="button" class="btn" data-act="delT" data-id="${id}">Delete</button><button class="btn pri">Save</button></div></form>`);
   const f = $("#tkform"); f.elements.person.onchange = e => { const m = personMobile(e.target.value); f.elements.mobile.value = m.startsWith("91") && m.length === 12 ? m.slice(2) : m && "+" + m; };
   f.onsubmit = e => {
     const fd = new FormData(f), m = phone(fd.get("mobile")); if (m && !phoneOk(m)) { e.preventDefault(); const x = $("#tkerr"); x.hidden = false; x.textContent = "Enter a valid mobile number."; return; }
-    submit(e, () => db.update("tasks", id, { title: fd.get("title").trim(), person: fd.get("person").trim(), mobile: m, deadline: fd.get("deadline") || null, status: fd.get("status"), priority: fd.get("high") ? "high" : "normal", note: fd.get("note").trim() }, t.updated_at));
+    submit(e, () => db.update("tasks", id, { title: fd.get("title").trim(), person: fd.get("person").trim(), mobile: m, deadline: fd.get("deadline") || null, status: fd.get("status"), priority: fd.get("high") ? "high" : "normal", note: fd.get("note").trim(), event_id: fd.get("event_id") || null }, t.updated_at)).then(() => { if (fromR && !$("#dlg").open) ritualView(fromR); });
   };
 }
 /* Days before (−) or after (+) the wedding day */
@@ -990,7 +996,86 @@ function remindView(p, lang = S.settings.lang || "gu") {
     <label class="f">Mobile no.<input id="rmob" type="tel" value="${esc(showPhone(m).replace(/ /g, ""))}" autocomplete="off"></label><label class="f">Message (you can edit it)<textarea id="rtext" rows="14" lang="${lang}">${esc(remindText(p, lang))}</textarea></label></div><div class="df"><button class="btn wa" data-act="rgo">Open WhatsApp</button></div>`);
 }
 function taskCsv() {
-  csvFile([["Sr. No.", "Task", "Responsible Person", "Mobile No.", "Deadline", "Completed", "Urgent", "Remarks", "Completed On", "Added By"], ...liveT().sort((a, b) => a.serial_no - b.serial_no).map(t => [t.serial_no, t.title, t.person, showPhone(t.mobile), t.deadline, DONE[t.status].toUpperCase(), t.priority === "high" ? "YES" : "", t.note, t.completed_at ? fmtAt(t.completed_at) : "", memberName(t.created_by)])], "Wedding tasks.csv");
+  csvFile([["Sr. No.", "Task", "Ritual", "Responsible Person", "Mobile No.", "Deadline", "Completed", "Urgent", "Remarks", "Completed On", "Added By"], ...liveT().sort((a, b) => a.serial_no - b.serial_no).map(t => [t.serial_no, t.title, S.events.find(x => x.id === t.event_id)?.title || "", t.person, showPhone(t.mobile), t.deadline, DONE[t.status].toUpperCase(), t.priority === "high" ? "YES" : "", t.note, t.completed_at ? fmtAt(t.completed_at) : "", memberName(t.created_by)])], "Wedding tasks.csv");
+}
+
+/* ------------------------------ Schedule of rituals ------------------------------ */
+const liveR = () => S.events.filter(r => !r.deleted_at).sort((a, b) => (a.event_date || "9999").localeCompare(b.event_date || "9999") || a.sort - b.sort || (a.start_time || "99").localeCompare(b.start_time || "99"));
+const time12 = t => { const m = (t || "").match(/^(\d{1,2}):(\d{2})/); if (!m) return ""; const h = +m[1]; return `${String(h % 12 || 12).padStart(2, "0")}:${m[2]} ${h < 12 ? "AM" : "PM"}`; };
+const tasksOf = r => liveT().filter(t => t.event_id === r.id).sort((a, b) => (a.status === "yes") - (b.status === "yes") || (a.deadline || "9999").localeCompare(b.deadline || "9999"));
+const longDay = iso => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); };
+/* Suggested tasks for each ritual: [task, days before (−) the ritual] */
+const RITUAL = [
+  [/mehndi|mehendi/i, [["Confirm the mehndi artist and the number of people", -15], ["Arrange seating, lighting and fans", -2], ["Arrange snacks, tea and water", -2], ["Arrange music", -3]]],
+  [/shanti|ganesh|puja|pooja/i, [["Confirm the priest and the start time", -20], ["Get the list of puja items from the priest", -18], ["Decide which family members will sit in the puja", -10], ["Buy the puja items", -4], ["Arrange the kalash, lamps, bajoth and havan kund", -2], ["Arrange flowers, fruits and prasad", -1]]],
+  [/lagna\s*(rec|vadh|patrika)/i, [["Confirm how many people will bring the lagna", -5], ["Assign family members to receive them", -3], ["Keep kumkum, rice, coconut and shagun ready", -2], ["Arrange snacks and return gifts for them", -2]]],
+  [/lunch|dinner|meal|bhojan|jaman/i, [["Finalise the menu", -15], ["Give the final number of people to the caterer", -4], ["Arrange seating, serving and drinking water", -2], ["Assign a person to supervise the meal", -2]]],
+  [/pithi|haldi/i, [["Keep pithi outfits and towels ready", -4], ["Inform the photographer of the time", -4], ["Prepare the pithi mixture, oil and bowls", -1], ["Arrange floor covering and seating", -1]]],
+  [/chadhav|chadav/i, [["Reserve vehicles for leaving home", -10], ["Confirm the items needed for the ritual", -5], ["Check the groom’s outfit, footwear and accessories", -3], ["Assign a person to look after the house", -3], ["Pack an emergency bag with medicines, safety pins and chargers", -1]]],
+  [/safa|varghod|baraat/i, [["Book the horse or decorated car", -25], ["Confirm the band or DJ and the varghoda route", -18], ["Check whether permission is needed for the procession and music", -18], ["Confirm the number of safas and the person who will tie them", -12], ["Arrange drinking water during the varghoda", -2], ["Assign a person to keep the varghoda on time", -2]]],
+  [/ja+n\s*(aa?gman|arriv)/i, [["Reserve buses or cars for the jaan", -15], ["Confirm the arrival time and place with the bride’s family", -5], ["Prepare the passenger list for each vehicle", -4], ["Assign one responsible person for each vehicle", -3], ["Send the location to all drivers", -1]]],
+  [/varma|jaima/i, [["Order the two garlands", -7], ["Tell the photographer and music team the exact time", -3], ["Assign a person to keep the stage clear", -2], ["Collect the garlands and keep them fresh", 0], ["Check the stage decoration and lighting", 0]]],
+  [/vida+y|vidai/i, [["Confirm the car, driver and route", -4], ["Prepare the home for the bride’s welcome", -1], ["Decorate the car", 0], ["Check luggage, gifts and jewellery before leaving", 0], ["Settle vendor payments due at the venue", 0]]],
+  [/pravesh/i, [["Keep the kalash, rice, lamp and aarti thali ready", -1], ["Decorate the entrance and the couple’s room", -1], ["Assign family members to welcome the couple", -1]]],
+  [/garba|sangeet/i, [["Book the music or singer", -20], ["Prepare the list of performances", -7], ["Arrange dandiya, seating and lighting", -3], ["Arrange snacks and water", -2]]],
+  [/mameru|mosal/i, [["Confirm the time with the maternal family", -7], ["Prepare the list of gifts and recipients", -7], ["Arrange the welcome and seating", -2]]],
+  [/reception/i, [["Finalise the menu and number of guests", -10], ["Finalise the stage decoration", -10], ["Assign people to welcome guests", -3], ["Arrange a safe place for gifts and envelopes", -2]]],
+  [/lagna|muhurat|hast|phera|wedding|marriage/i, [["Reconfirm the muhurat with the priest", -7], ["List the family members needed for each ritual", -5], ["Confirm the dinner timing with the caterer", -3], ["Arrange seating for elders near the mandap", -2], ["Give the mangalsutra, rings and sindoor to one trusted person", -1], ["Check all ritual items at the mandap", 0]]]
+];
+const COMMON = [["Confirm the time and place", -7], ["Prepare the list of items needed", -7], ["Buy or collect the items", -3], ["Inform the family and the photographer", -3]];
+const ideas = r => (RITUAL.find(([x]) => x.test(r.title)) || [0, COMMON])[1];
+const MORE = [["Ganesh Sthapana", "ગણેશ સ્થાપના"], ["Mandap Muhurat", "મંડપ મુહૂર્ત"], ["Mameru / Mosalu", "મામેરું / મોસાળું"], ["Garba / Sangeet", "ગરબા / સંગીત સંધ્યા"], ["Varghodo", "વરઘોડો"], ["Ponkhvu (Welcoming the Groom)", "પોંખવાની વિધિ"], ["Hast Melap", "હસ્તમેળાપ"], ["Mangal Phera", "મંગળ ફેરા"], ["Wedding Dinner", "ભોજન સમારંભ"], ["Gruh Pravesh (Welcoming the Bride)", "ગૃહ પ્રવેશ"], ["Aeki-Beki and Family Games", "એકી-બેકી"], ["Reception", "સ્વાગત સમારંભ"]];
+const ritualDeadline = (r, n) => { if (!r.event_date) return null; const d = addDays(r.event_date, n), soon = addDays(today(), 2); return d < soon ? (soon < r.event_date ? soon : r.event_date) : d; };
+function drawPlan() {
+  const L = liveR(), days = new Map(); for (const r of L) { const k = r.event_date || ""; if (!days.has(k)) days.set(k, []); days.get(k).push(r); }
+  const noTime = L.filter(r => !r.start_time);
+  $("#plan").innerHTML = `<div class="row" style="margin-bottom:12px"><button class="btn pri grow" data-act="editR">+ Add ritual</button><button class="btn" data-act="moreR">More rituals</button></div>
+  ${L.length ? `<div class="row" style="margin-bottom:12px"><button class="btn grow" data-act="allIdeas">Suggested tasks for all rituals</button><button class="btn" data-act="sharePlan">Share schedule</button></div>` : ""}
+  ${noTime.length ? `<div class="note">Time not set: ${esc(noTime.map(r => r.title).join(", "))}. Select each one to add its time.</div>` : ""}
+  ${[...days].map(([d, l]) => `<h3 class="tg">${d ? esc(longDay(d)) : "Date not set"}</h3><ul class="list">${l.map(r => { const T = tasksOf(r), dn = T.filter(t => t.status === "yes").length, lt = T.filter(isLate).length; return `<li><button class="g rit" data-act="openR" data-id="${r.id}"><span class="tm">${esc(time12(r.start_time)) || "Time?"}</span><span class="nm">${esc(r.title)}</span><span class="meta">${esc([r.person || "Not assigned", r.place].filter(Boolean).join(" · "))}</span><span class="meta" ${lt ? `style="color:#A01313;font-weight:600"` : ""}>${T.length ? `${dn} of ${T.length} tasks completed${lt ? `, ${lt} overdue` : ""}` : "No tasks yet"}</span></button></li>`; }).join("")}</ul>`).join("") || `<ul class="list"><li class="empty">No rituals yet. Select “+ Add ritual” to begin.</li></ul>`}`;
+}
+function ritualView(id, keep) {
+  const r = S.events.find(x => x.id === id); if (!r || r.deleted_at) return toast("Ritual not found."); const T = tasksOf(r), left = ideas(r).filter(([t]) => !T.some(x => samePerson(x.title, t))), y = keep ? $("#dlg").scrollTop : 0;
+  const d = openDlg(`${head(r.title)}<div class="db" data-rit="${id}"><div><b>${esc([r.event_date ? longDay(r.event_date) : "Date not set", time12(r.start_time) || "Time not set"].join(", "))}</b><div class="meta">${esc([r.place, r.person ? "Responsible: " + r.person : "Responsible person not assigned", r.note].filter(Boolean).join(" · "))}</div></div>
+    <div><h3>Tasks</h3>${T.map(t => `<div class="fn" style="--c:var(--ink)"><label><input type="checkbox" data-rdone="${t.id}" ${t.status === "yes" ? "checked" : ""}><span>${esc(t.title)}<br><span class="meta" ${isLate(t) ? `style="color:#A01313"` : ""}>${esc([t.person || "Not assigned", whenText(t)].join(" · "))}</span></span></label><button class="btn" data-act="editT" data-id="${t.id}">Edit</button></div>`).join("") || `<div class="meta">No tasks yet.</div>`}</div>
+    <form id="rqf" class="share"><label class="f">Add a task for this ritual<input name="title" autocomplete="off"></label><div class="two"><label class="f">Responsible person<input name="person" value="${esc(r.person)}" autocomplete="off" list="tp2"></label><label class="f">Deadline<input name="deadline" type="date" value="${esc(r.event_date ? ritualDeadline(r, -2) : "")}"></label></div><datalist id="tp2">${people2().map(p => `<option value="${esc(p)}">`).join("")}</datalist><button class="btn">Add task</button></form>
+    ${left.length ? `<button class="btn" data-act="ideasR" data-id="${id}">Suggested tasks (${left.length})</button>` : ""}</div>
+    <div class="df"><button class="btn" data-act="delR" data-id="${id}">Delete</button><button class="btn pri" data-act="editR" data-id="${id}">Edit ritual</button></div>`);
+  d.scrollTop = y;
+  d.onchange = async e => { const k = e.target.dataset.rdone; if (k) { await saveTask(k, { status: e.target.checked ? "yes" : "pending" }); ritualView(id, true); } };
+  $("#rqf").onsubmit = async e => { e.preventDefault(); const fd = new FormData(e.target), title = fd.get("title").trim(), person = fd.get("person").trim(); if (!title) return toast("Write the task."); try { await db.insertTasks([{ title, person, mobile: personMobile(person), deadline: fd.get("deadline") || null, event_id: id }]); await refresh(); ritualView(id, true); toast("Task added"); } catch (x) { fail(x); } };
+}
+function ritualForm(id) {
+  const r = S.events.find(x => x.id === id) || { title: "", title_gu: "", event_date: "", start_time: "", place: "", person: "", note: "" };
+  openDlg(`<form id="rform">${head(id ? "Edit ritual" : "Add ritual")}<div class="db"><label class="f">Ritual name<input name="title" required value="${esc(r.title)}" autocomplete="off"></label><label class="f">Name in Gujarati<input name="title_gu" lang="gu" value="${esc(r.title_gu)}" autocomplete="off"></label>
+    <div class="two"><label class="f">Date<input name="event_date" type="date" value="${esc(r.event_date)}"></label><label class="f">Time<input name="start_time" type="time" value="${esc((r.start_time || "").slice(0, 5))}"></label></div>
+    <label class="f">Place<input name="place" value="${esc(r.place)}" autocomplete="off"></label><label class="f">Responsible person<input name="person" value="${esc(r.person)}" list="tp3" autocomplete="off"></label><datalist id="tp3">${people2().map(p => `<option value="${esc(p)}">`).join("")}</datalist><label class="f">Remarks<textarea name="note" rows="2">${esc(r.note)}</textarea></label></div><div class="df"><button class="btn pri">Save</button></div></form>`);
+  $("#rform").onsubmit = e => submit(e, fd => {
+    const row = Object.fromEntries(["title", "title_gu", "place", "person", "note", "start_time"].map(k => [k, fd.get(k).trim()])); row.event_date = fd.get("event_date") || null;
+    // Keep the day in time order when a time is given
+    const same = liveR().filter(x => x.id !== id && x.event_date === row.event_date), next = row.start_time && same.find(x => x.start_time && x.start_time > row.start_time), prev = row.start_time && same.findLast(x => x.start_time && x.start_time <= row.start_time);
+    if (!id || r.event_date !== row.event_date || r.start_time !== row.start_time) row.sort = next && prev ? (+next.sort + +prev.sort) / 2 : next ? +next.sort - 1 : prev ? +prev.sort + .5 : id && r.event_date === row.event_date ? r.sort : Math.max(0, ...same.map(x => +x.sort)) + 1;
+    return id ? db.update("events", id, row, r.updated_at) : db.insert("events", row);
+  }).then(() => { if (id && !$("#dlg").open) ritualView(id); });
+}
+function ideasView(ids) {
+  const R = liveR().filter(r => ids.includes(r.id)), one = ids.length === 1; let n = 0;
+  const body = R.map(r => { const T = tasksOf(r), l = ideas(r).filter(([t]) => !T.some(x => samePerson(x.title, t))); n += l.length; return l.length ? `<div><h3>${esc(r.title)}</h3><div class="meta">${r.event_date ? fmtDate(r.event_date) : "Date not set"}</div>${l.map(([t, k]) => { const d = ritualDeadline(r, k); return `<label class="ck"><input type="checkbox" name="i" value="${esc(JSON.stringify({ title: t, deadline: d, event_id: r.id, person: r.person, mobile: personMobile(r.person) }))}" checked><span>${esc(t)}<br><span class="meta">${d ? fmtDate(d) : "No deadline"}</span></span></label>`; }).join("")}</div>` : ""; }).join("");
+  openDlg(`<form id="iform">${head("Suggested tasks")}<div class="db">${n ? `<div class="meta">Clear the tick from anything you do not need. Deadlines can be changed later.</div>${body}` : `<div>All suggested tasks have already been added.</div>`}</div><div class="df">${n ? `<button class="btn pri">Add selected tasks</button>` : `<button type="button" class="btn pri" data-act="close">Done</button>`}</div></form>`);
+  $("#iform").onsubmit = e => submit(e, async () => { const rows = $$("#iform [name=i]:checked").map(x => JSON.parse(x.value)); if (rows.length) await db.insertTasks(rows); }).then(() => { if (one && !$("#dlg").open) ritualView(ids[0]); });
+}
+function moreRituals() {
+  const have = liveR().map(r => r.title.toLowerCase()), W = S.functions.find(f => /wedding|marriage/i.test(f.name) && f.event_date)?.event_date || "";
+  openDlg(`<form id="mform">${head("More rituals")}<div class="db"><div class="meta">Tick only the rituals your family follows. Add the date and time after they are added.</div>${MORE.filter(([t]) => !have.includes(t.toLowerCase())).map(([t, g]) => `<label class="ck"><input type="checkbox" name="m" value="${esc(t)}" data-gu="${esc(g)}"><span>${esc(t)} <span class="meta">${g}</span></span></label>`).join("")}</div><div class="df"><button class="btn pri">Add selected rituals</button></div></form>`);
+  $("#mform").onsubmit = e => submit(e, async () => { let k = 100; for (const x of $$("#mform [name=m]:checked")) await db.insert("events", { title: x.value, title_gu: x.dataset.gu, event_date: null, start_time: "", place: "", person: "", note: "", sort: k++ }); });
+}
+function planText(lang) {
+  const gu = lang === "gu", days = new Map(); for (const r of liveR().filter(r => r.event_date)) { if (!days.has(r.event_date)) days.set(r.event_date, []); days.get(r.event_date).push(r); }
+  const host = gu ? S.settings.host_gu : S.settings.host_en;
+  return [gu ? "🌸 *લગ્ન કાર્યક્રમની રૂપરેખા* 🌸" : "🌸 *Wedding Schedule* 🌸", gu ? "*નચિકેત અને દર્શિની*" : "*Nachiket & Darshini*", ...[...days].map(([d, l]) => `📅 *${fnParts({ name: "", event_date: d }, lang).date}*\n` + l.map(r => { const t = time12(r.start_time); return `• ${t ? (gu ? timeGu(t).replace(/ કલાકે$/, "") : t) + " - " : ""}${gu ? r.title_gu || r.title : r.title}${r.place ? ` (${r.place})` : ""}`; }).join("\n")), host].filter(Boolean).join("\n\n");
+}
+function planShare(lang = S.settings.lang || "gu") {
+  openDlg(`${head("Share schedule")}<div class="db"><div class="seg" role="group" aria-label="Message language"><button data-act="plang" data-v="gu" aria-pressed="${lang === "gu"}">ગુજરાતી</button><button data-act="plang" data-v="en" aria-pressed="${lang === "en"}">English</button></div><div class="meta">Meant for family and helpers. Guests should receive the invitation, which shows only their own functions.</div><label class="f">Message (you can edit it)<textarea id="ptext" rows="18" lang="${lang}">${esc(planText(lang))}</textarea></label></div><div class="df"><button class="btn wa" data-act="pgo">Open WhatsApp</button></div>`);
 }
 
 /* ------------------------------ Function + card forms ------------------------------ */
@@ -1255,7 +1340,10 @@ const A = {
     return markInvited(g);
   },
   async copyMsg() { await navigator.clipboard.writeText($("#stext").value); toast("Message copied"); },
-  tfil(b) { V.tfil = V.tfil === b.dataset.v ? "" : b.dataset.v; drawTasks(); }, editT(b) { taskForm(b.dataset.id); }, starter() { starterView(); }, taskCsv,
+  tfil(b) { if (V.tview === "plan") { V.tview = "list"; V.tfil = b.dataset.v; vTasks(); } else { V.tfil = V.tfil === b.dataset.v ? "" : b.dataset.v; drawTasks(); } }, editT(b) { taskForm(b.dataset.id); }, starter() { starterView(); }, taskCsv,
+  tview(b) { V.tview = b.dataset.v; vTasks(); }, editR(b) { ritualForm(b.dataset.id); }, openR(b) { ritualView(b.dataset.id); }, moreR() { moreRituals(); }, ideasR(b) { ideasView([b.dataset.id]); }, allIdeas() { ideasView(liveR().map(x => x.id)); },
+  sharePlan() { planShare(); }, plang(b) { planShare(b.dataset.v); }, pgo() { window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent($("#ptext").value)}`, "_blank", "noopener"); },
+  async delR(b) { const x = S.events.find(e => e.id === b.dataset.id), n = tasksOf(x).length; if (await ask(`Delete the ritual “${x.title}”?${n ? ` Its ${n} ${n === 1 ? "task" : "tasks"} will stay in the task list.` : ""}`, "Delete")) { await db.update("events", x.id, { deleted_at: new Date().toISOString() }, x.updated_at); await refresh(); $("#dlg").close(); toast("Ritual deleted"); } },
   remind(b) { remindView(b.dataset.p); }, rlang(b) { const m = $("#rmob").value; remindView($("[data-rp]").dataset.rp, b.dataset.v); $("#rmob").value = m; },
   async rgo() {
     const m = phone($("#rmob").value), p = $("[data-rp]").dataset.rp; if (!phoneOk(m)) return toast("Enter a valid mobile number."); window.open(waLink(m, $("#rtext").value), "_blank", "noopener");

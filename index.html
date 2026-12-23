@@ -156,6 +156,10 @@ body[data-tab=login]>header{display:none}
 .tg{margin:18px 0 7px;color:var(--kanku)}.tg.bad{color:#A01313}
 .tk{display:flex;align-items:center;padding-left:14px}.tk .g{flex:1;min-width:0;padding-inline:12px 8px}.tk>select{width:auto;flex:none;margin-right:10px;padding-inline:6px;font-size:14px}.tk.done .nm{text-decoration:line-through;color:var(--mute)}.tk>input{width:26px;height:26px}
 .rit{grid-template-columns:84px 1fr!important}.rit .tm{grid-row:1/4;font-weight:600;color:var(--kanku);font-variant-numeric:tabular-nums;font-size:15px;padding-top:1px}.rit .nm,.rit .meta{grid-column:2}
+#bulk{position:fixed;inset:auto 0 calc(51px + env(safe-area-inset-bottom));background:#FFF1D2;border-top:2px solid var(--gold);z-index:4;padding:8px 0}#bulk .wrap{display:flex;gap:6px;align-items:center}#bulk b{flex:1;font-size:14.5px}#bulk .btn{padding-inline:11px}
+.tgr{display:flex;align-items:end;justify-content:space-between}.stb{flex:none;margin-right:10px;min-width:82px}.stb.s-yes{background:var(--ok);border-color:var(--ok);color:#fff}.stb.s-pending{background:#FFF1D2;border-color:var(--gold)}
+.rt{flex:1;min-width:0;text-align:left;border:0;background:none;font-weight:600;padding:4px 0;overflow-wrap:anywhere}.rad{border:0;padding:0;margin:0}.rad legend{font-weight:600;padding:0;margin-bottom:4px}input[type=radio]{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--kanku);margin:0;padding:0}.dirty{color:#8A4B00;font-weight:600;font-size:14px;flex-basis:100%}
+@media(max-width:480px){#bulk .btn{padding-inline:8px;font-size:14px}}
 </style>
 </head>
 <body data-tab="login">
@@ -172,6 +176,7 @@ body[data-tab=login]>header{display:none}
   <div class="meta">Please use your own account so that each entry is recorded under the correct name.</div>
 </form></div></div>
 <main class="wrap" id="main" hidden></main>
+<div id="bulk" role="region" aria-label="Selected tasks" hidden></div>
 <nav id="nav" hidden aria-label="Main menu">
   <button data-act="tab" data-v="guests">Guests</button>
   <button data-act="tab" data-v="summary">Summary</button>
@@ -274,6 +279,7 @@ function supaStore(cfg) {
       if (seen) q = q.eq("updated_at", seen);
       const d = ok(await q.select()); if (!d.length) throw Object.assign(new Error("conflict"), { conflict: true }); return d[0];
     },
+    async patchTasks(ids, patch) { for (let i = 0; i < ids.length; i += 100) ok(await sb.from("tasks").update(patch).in("id", ids.slice(i, i + 100))); },
     async insertTasks(rows) { ok(await sb.from("tasks").insert(rows)); },
     async insertMany(rows) { ok(await sb.from("guests").insert(rows)); },
     async trashMany(ids) { for (let i = 0; i < ids.length; i += 100) ok(await sb.from("guests").update({ deleted_at: new Date().toISOString() }).in("id", ids.slice(i, i + 100))); },
@@ -328,6 +334,7 @@ function demoStore() {
       if (Object.keys(ch).length) put("deleted_at" in ch ? (r.deleted_at ? "delete" : "restore") : "update", t, r, structuredClone(ch));
       return structuredClone(r);
     },
+    async patchTasks(ids, patch) { for (const id of ids) await api.update("tasks", id, patch); },
     async insertTasks(rows) { for (const x of rows) await api.insert("tasks", x); },
     async insertMany(rows) { for (const x of rows) await api.insert("guests", x); },
     async trashMany(ids) { for (const id of ids) await api.update("guests", id, { deleted_at: now() }); },
@@ -571,6 +578,7 @@ function getFile(c) {
     .then(b => new File([b], c.title.replace(/[^\p{L}\p{M}\p{N} _-]/gu, "") + "." + (TYPES[c.mime] || "pdf"), { type: c.mime })).catch(e => { blobs.delete(c.path); throw e; }));
   return blobs.get(c.path);
 }
+let GDIRTY = false;
 async function guestView(id, keep) {
   const top = keep ? $("#dlg").scrollTop : 0;
   const g = S.guests.find(x => x.id === id); if (!g) return toast("Guest not found.");
@@ -578,17 +586,24 @@ async function guestView(id, keep) {
   const d = openDlg(`${head(g.name)}<div class="db" data-guest="${g.id}">
     ${g.deleted_at ? `<div class="err">This guest has been deleted.</div><button class="btn pri" data-act="restore" data-id="${g.id}">Restore guest</button>` : ""}
     <div>${g.mobile ? `<div class="row"><a class="btn" href="tel:+${g.mobile}">Call ${esc(showPhone(g.mobile))}</a><a class="btn" href="https://wa.me/${g.mobile}" target="_blank" rel="noopener">WhatsApp chat</a></div>` : "No mobile number"}<div class="meta">${esc([g.serial_no ? "Sr. no. " + g.serial_no : "", g.category, g.family ? "Total " + g.family : "", g.relation, g.place, g.side].filter(Boolean).join(" · "))}</div>
-    <div class="meta">${esc(g.note ? "Remarks: " + g.note : "")}</div></div>
-    ${g.deleted_at ? "" : `<div><h3>Actual number coming</h3><div class="meta">Update after speaking with the guest. Leave blank while awaiting a reply.</div>${fnsOf(g).map(f => `<div class="come" style="${fnColor(f.id)}"><label class="t" for="a${f.id}">${esc(f.name)}<br><span class="meta">Invited ${g.invites[f.id].n}</span></label><span class="c"><button class="btn" data-act="all" data-f="${f.id}" aria-label="${esc(f.name)}: all coming">All</button><button class="btn" data-act="none" data-f="${f.id}" aria-label="${esc(f.name)}: none coming">None</button><input id="a${f.id}" data-come="${f.id}" type="number" inputmode="numeric" min="0" max="999" placeholder="?" value="${coming(g.invites[f.id]) ?? ""}"></span></div>`).join("") || `<div class="note">No function selected. Select “Edit” to choose functions.</div>`}</div>
+    </div>
+    ${g.deleted_at ? "" : `<div><h3>Actual number coming</h3><div class="meta">Update after speaking with the guest, then select “Save update”. Leave blank while awaiting a reply.</div>${fnsOf(g).map(f => `<div class="come" style="${fnColor(f.id)}"><label class="t" for="a${f.id}">${esc(f.name)}<br><span class="meta">Invited ${g.invites[f.id].n}</span></label><span class="c"><button class="btn" data-act="all" data-f="${f.id}" aria-label="${esc(f.name)}: all coming">All</button><button class="btn" data-act="none" data-f="${f.id}" aria-label="${esc(f.name)}: none coming">None</button><input id="a${f.id}" data-come="${f.id}" type="number" inputmode="numeric" min="0" max="999" placeholder="?" value="${coming(g.invites[f.id]) ?? ""}"></span></div>`).join("") || `<div class="note">No function selected. Select “Edit” to choose functions.</div>`}</div>
     <div class="two"><label class="f">RSVP confirmed<select data-rsvp><option value="">No</option><option value="1" ${g.rsvp ? "selected" : ""}>Yes</option></select></label><label class="f">Hotel required<select data-hotel>${opts(HOTEL, g.hotel, "Not decided")}</select></label></div>
+    <label class="f">Remarks<textarea data-note rows="2">${esc(g.note)}</textarea></label>
+    <label class="ck"><input type="checkbox" data-sent ${isSent(g) ? "checked" : ""}><span>Invitation sent${g.sent_at ? ` (${esc(memberName(g.sent_by))}, ${esc(fmtAt(g.sent_at))})` : ""}</span></label>
     <div class="share"><h3>Message on WhatsApp</h3>
       ${stale(g) ? `<div class="note">The invited functions changed after the invitation was sent. Please send it again.</div>` : ""}
-            <button class="btn wa" data-act="wa" data-id="${g.id}" ${g.mobile ? "" : "disabled"}>Choose language and message</button>
-      <label class="ck"><input type="checkbox" data-sent ${isSent(g) ? "checked" : ""}><span>Invitation sent${g.sent_at ? ` (${esc(memberName(g.sent_by))}, ${esc(fmtAt(g.sent_at))})` : ""}</span></label></div>`}
+            <button class="btn wa" data-act="wa" data-id="${g.id}" ${g.mobile ? "" : "disabled"}>Choose language and message</button></div>`}
     <div class="meta">Added by <b>${esc(memberName(g.created_by))}</b>, ${esc(fmtAt(g.created_at))}. Last updated by <b>${esc(memberName(g.updated_by))}</b></div>
     <details><summary>Guest history</summary><ul class="list" id="ghist" style="margin-top:8px"></ul></details></div>
-    ${g.deleted_at ? "" : `<div class="df"><button class="btn" data-act="del" data-id="${g.id}">Delete</button><button class="btn pri" data-act="edit" data-id="${g.id}">Edit</button></div>`}`);
-  d.scrollTop = top;
+    ${g.deleted_at ? "" : `<div class="df"><button class="btn" data-act="del" data-id="${g.id}">Delete</button><button class="btn" data-act="edit" data-id="${g.id}">Edit</button><button class="btn pri" id="gsave" data-act="saveG" data-id="${g.id}" disabled>Save update</button></div>`}`);
+  d.scrollTop = top; GDIRTY = false;
+  const box = $(`[data-guest="${g.id}"]`, d); let rsvpTouched = false;
+  box.oninput = box.onchange = e => {
+    if (e.target.matches("[data-rsvp]")) { rsvpTouched = true; if (e.target.value) $$("[data-come]", box).forEach(i => { if (i.value.trim() === "") i.value = g.invites[i.dataset.come].n; }); }
+    if (e.target.matches("[data-come]") && !rsvpTouched) $("[data-rsvp]", box).value = $$("[data-come]", box).every(i => i.value.trim() !== "") ? "1" : "";
+    if (!g.deleted_at && e.target.closest("[data-come],[data-rsvp],[data-hotel],[data-note],[data-sent]")) { GDIRTY = true; $("#gsave").disabled = false; $("#gsave").textContent = "Save update"; }
+  };
   $("details", d).addEventListener("toggle", async e => { if (e.target.open) try { $("#ghist").innerHTML = (await db.log({ entity: id, limit: 100 })).map(l => logRow(l)).join(""); } catch (x) { fail(x); } });
 }
 const canShareFiles = () => { try { return !!navigator.canShare?.({ files: [new File(["x"], "x.png", { type: "image/png" })] }); } catch { return false; } };
@@ -601,9 +616,17 @@ function saveGuest(id, patch) {
   const run = async () => { const g = S.guests.find(x => x.id === id), row = await db.update("guests", id, typeof patch === "function" ? patch(g) : patch, g.updated_at); S.guests[S.guests.indexOf(S.guests.find(x => x.id === id))] = row; render(); };
   const p = queue.then(run); queue = p.catch(() => { }); return p;
 }
-async function setComing(id, f, val) {
-  try { await saveGuest(id, g => { const { a, ...i } = g.invites[f]; const n = val === "all" ? i.n : val; const invites = { ...g.invites, [f]: n === null ? { ...i, r: "pending" } : n === 0 ? { ...i, r: "no" } : { ...i, r: "yes", a: n } }; return { invites, rsvp: S.functions.every(x => !invites[x.id] || invites[x.id].r !== "pending") }; }); toast("Changes saved"); }
-  finally { if ($(`#dlg[open] [data-guest="${id}"]`)) guestView(id, true); }
+async function saveGuestView(id) {
+  const box = $(`#dlg [data-guest="${id}"]`), rsvp = !!$("[data-rsvp]", box).value, hotel = $("[data-hotel]", box).value, note = $("[data-note]", box).value.trim(), sent = $("[data-sent]", box).checked, num = Object.fromEntries($$("[data-come]", box).map(i => [i.dataset.come, i.value.trim() === "" ? null : Math.min(999, Math.max(0, parseInt(i.value) || 0))]));
+  $("#gsave").disabled = true;
+  try {
+    await saveGuest(id, g => {
+      let invites = { ...g.invites }; for (const [f, n] of Object.entries(num)) if (invites[f]) { const { a, ...i } = invites[f]; invites[f] = n === null ? { ...i, r: "pending" } : n === 0 ? { ...i, r: "no" } : { ...i, r: "yes", a: n }; }
+      if (rsvp) invites = fillComing(invites);
+      return { invites, rsvp, hotel, note, ...(sent !== isSent(g) ? { sent_at: sent ? new Date().toISOString() : null } : {}) };
+    });
+    GDIRTY = false; toast("Guest updated"); guestView(id, true);
+  } catch (e) { fail(e); if ($("#gsave")) $("#gsave").disabled = false; }
 }
 async function askSent(g) {
   g = S.guests.find(x => x.id === g.id); if (isSent(g) || !fnsOf(g).length) return;
@@ -616,6 +639,11 @@ const GU_DAY = ["રવિવાર", "સોમવાર", "મંગળવા�
 const guNum = v => String(v).replace(/\d/g, d => "૦૧૨૩૪૫૬૭૮૯"[d]);
 const GU_FN = { "grah shanti": "ગ્રહ શાંતિ", "gruh shanti": "ગ્રહ શાંતિ", "marriage": "શુભ લગ્ન", "wedding": "શુભ લગ્ન", "wedding ceremony": "શુભ લગ્ન", "reception": "સ્વાગત સમારંભ", "haldi": "પીઠી", "mehndi": "મહેંદી", "garba": "ગરબા", "sangeet": "સંગીત સંધ્યા", "mandap": "મંડપ મુહૂર્ત", "engagement": "સગાઈ" };
 const fnGu = f => f.name_gu || GU_FN[f.name.trim().toLowerCase()] || f.name;
+/* Several times can be given: "Jaan Arrival 05:00 PM, Lagna Muhurat 07:30 PM" */
+const GU_WORD = [[/jaan\s*(arrival|aagman)/i, "જાન આગમન"], [/lagna\s*muhurat|muhurat/i, "લગ્ન મુહૂર્ત"], [/hast\s*melap/i, "હસ્તમેળાપ"], [/dinner/i, "ભોજન સમારંભ"], [/lunch/i, "ભોજન"], [/varghodo?a?/i, "વરઘોડો"], [/onwards/i, "થી"]];
+function timesOf(t, gu) {
+  return t.split(/\s*[,;\n]\s*/).filter(Boolean).map(p => { const m = p.match(/^(.*?)[\s:-]*(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm))\s*(.*)$/i); if (!m) return gu ? timeGu(p) : p; let l = [m[1], m[3]].filter(Boolean).join(" ").trim(); if (gu) for (const [x, w] of GU_WORD) l = l.replace(x, w); return (l ? l + ": " : "") + (gu ? timeGu(m[2]) : m[2]); });
+}
 function timeGu(t) {
   const m = t.trim().match(/^(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)$/i); if (!m) return guNum(t);
   const h = +m[1] % 12 + (/pm/i.test(m[3]) ? 12 : 0), part = h >= 4 && h < 12 ? "સવારે" : h >= 12 && h < 16 ? "બપોરે" : h >= 16 && h < 20 ? "સાંજે" : "રાત્રે";
@@ -624,12 +652,12 @@ function timeGu(t) {
 function fnParts(f, lang) {
   const gu = lang === "gu"; let date = "";
   if (f.event_date) { const [y, m, d] = f.event_date.split("-").map(Number), t = new Date(y, m - 1, d), th = d % 10 === 1 && d !== 11 ? "st" : d % 10 === 2 && d !== 12 ? "nd" : d % 10 === 3 && d !== 13 ? "rd" : "th"; date = gu ? `તા. ${guNum(d)} ${GU_MONTH[m - 1]} ${guNum(y)}, ${GU_DAY[t.getDay()]}` : `${t.toLocaleDateString("en-GB", { weekday: "long" })}, ${d}${th} ${t.toLocaleDateString("en-GB", { month: "long" })} ${y}`; }
-  return { name: gu ? fnGu(f) : f.name, date, time: f.event_time ? (gu ? timeGu(f.event_time) : f.event_time) : "", venue: (gu ? f.venue_gu || f.venue : f.venue) || "" };
+  return { name: gu ? fnGu(f) : f.name, date, times: f.event_time ? timesOf(f.event_time, gu) : [], venue: (gu ? f.venue_gu || f.venue : f.venue) || "" };
 }
 const fnIcon = f => /wedding|marriage|lagna/i.test(f.name) ? "💍" : /shanti|puja|pooja/i.test(f.name) ? "🌺" : /reception/i.test(f.name) ? "✨" : "🎉";
 function fnText(f, lang) {
   const p = fnParts(f, lang);
-  return [`${fnIcon(f)} *${p.name}*`, [p.date && "📅 " + p.date, p.time && "⏰ " + p.time, p.venue && "📍 " + p.venue].filter(Boolean).join("\n"), f.map_url && `📍 ${lang === "gu" ? "ગૂગલ મેપ્સ" : "Google Maps"}: ${f.map_url}`].filter(Boolean).join("\n\n");
+  return [`${fnIcon(f)} *${p.name}*`, [p.date && "📅 " + p.date, ...p.times.map(t => "⏰ " + t), p.venue && "📍 " + p.venue].filter(Boolean).join("\n"), f.map_url && `📍 ${lang === "gu" ? "ગૂગલ મેપ્સ" : "Google Maps"}: ${f.map_url}`].filter(Boolean).join("\n\n");
 }
 const TPL = [
   { id: "family", name: "Wedding invitation", inv: true,
@@ -716,7 +744,7 @@ async function drawCard(g, lang, style) {
   const say = (t, cx, y, font, color, spacing) => { x.font = font; x.fillStyle = color; x.textAlign = "center"; x.textBaseline = "alphabetic"; x.fillText(t, cx, y); };
   const flower = (cx, cy, r, c1, c2, n = 12) => { for (const [k, rr, c, o] of [[n, r, c1, 0], [n, r * .72, c2, Math.PI / n]]) { x.fillStyle = c; for (let i = 0; i < k; i++) { x.save(); x.translate(cx, cy); x.rotate(i * 2 * Math.PI / k + o); x.beginPath(); x.ellipse(0, -rr * .62, rr * .2, rr * .38, 0, 0, 7); x.fill(); x.restore(); } } x.fillStyle = c1; x.beginPath(); x.arc(cx, cy, r * .2, 0, 7); x.fill(); };
   const rule = (y, w) => { x.strokeStyle = C.line; x.lineWidth = 2; for (const s of [-1, 1]) { x.beginPath(); x.moveTo(W / 2 + s * 34, y); x.lineTo(W / 2 + s * w, y); x.stroke(); x.fillStyle = C.line; x.beginPath(); x.arc(W / 2 + s * w, y, 4, 0, 7); x.fill(); } flower(W / 2, y, 20, "#E08A00", "#FFC445", 8); };
-  const details = f => { const p = fnParts(f, lang); return [p.date, p.time && (gu ? "સમય: " : "Time: ") + p.time, p.venue && (gu ? "સ્થળ: " : "Venue: ") + p.venue].filter(Boolean); };
+  const details = f => { const p = fnParts(f, lang); return [p.date, ...p.times.map(t => /: /.test(t) ? t : (gu ? "સમય: " : "Time: ") + t), p.venue && (gu ? "સ્થળ: " : "Venue: ") + p.venue].filter(Boolean); };
   const paint = draw => {
     let y = C.photo && A.photo ? 640 : 215; const mid = W / 2, put = (t, font, color, lh, w = IN) => { for (const l of wrap(t, font, w)) { if (draw) say(l, mid, y, font, color); y += lh; } };
     if (draw) x.drawImage(A.logo, mid - 115, y - 90, 230, 230); y += 200;
@@ -772,14 +800,14 @@ const waLink = (m, text) => `https://api.whatsapp.com/send?phone=${m}&text=${enc
 let SEND = null;
 function sendView(id, change) {
   const g = S.guests.find(x => x.id === id); if (!g) return toast("Guest not found.");
-  const T = templates(); SEND = change && SEND?.id === id ? { ...SEND, ...change } : { id, tpl: "family", lang: g.lang || S.settings.lang || "gu", off: [], style: SEND?.style || "ivory" };
+  const T = templates(); const g0 = g; SEND = change && SEND?.id === id ? { ...SEND, ...change } : { id, tpl: "family", lang: g.lang || S.settings.lang || "gu", off: [], style: SEND?.style || "ivory", title: g0.title || "" };
   const t = T.find(x => x.id === SEND.tpl) || T[0], lang = SEND.lang, uses = (t[lang] || "").includes("{links}"), cs = cardsOf(g), on = cs.filter(c => !SEND.off.includes(c.id)), miss = uses ? noCard(g) : [], sug = g.name_gu || guessGu(bareName(g.name)), noDate = fnsOf(g).filter(f => !f.event_date), none = !fnsOf(g).length, stop = t.inv && none;
   const y = $("#dlg").open && change ? $("#dlg").scrollTop : 0;
   const d = openDlg(`${head("Send on WhatsApp")}<div class="db" data-send="${g.id}">
     <div><b>${esc(g.name)}</b> ${esc(showPhone(g.mobile))}<div class="meta">Invited to: <b>${esc(fnsOf(g).map(f => f.name).join(", ") || "no function selected")}</b></div></div>
     <div class="seg" role="group" aria-label="Message language"><button data-act="lang" data-v="gu" aria-pressed="${lang === "gu"}">ગુજરાતી</button><button data-act="lang" data-v="en" aria-pressed="${lang === "en"}">English</button></div>
     <label class="f">Message template<select id="stpl">${T.map(x => `<option value="${esc(x.id)}" ${x.id === t.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
-    <div class="two">${lang === "gu" ? `<label class="f">Name in Gujarati<input id="sgu" value="${esc(sug)}" autocomplete="off" placeholder="ગુજરાતીમાં નામ"></label>` : ""}<label class="f">Title<select id="stitle">${opts(TITLE_OPT, g.title, "Automatic")}</select></label></div>
+    <div class="two">${lang === "gu" ? `<label class="f">Name in Gujarati<input id="sgu" value="${esc(sug)}" autocomplete="off" placeholder="ગુજરાતીમાં નામ"></label>` : ""}<label class="f">Title<select id="stitle">${opts(TITLE_OPT, SEND.title, "Automatic")}</select></label></div>
     ${lang === "gu" && !g.name_gu ? `<div class="note">${sug ? "The Gujarati spelling is a suggestion. Please check it before sending." : "Enter the name in Gujarati so that the guest is addressed correctly."}</div>` : ""}
     ${stop ? `<div class="err">No function is selected for this guest, so an invitation cannot be sent. <button class="btn" data-act="edit" data-id="${g.id}">Select functions</button></div>` : ""}
     ${t.inv && !none ? `<div class="share"><h3>Invitation card</h3><div class="seg three" role="group" aria-label="Card design">${Object.entries(CARD).map(([k, c]) => `<button data-act="cstyle" data-v="${k}" aria-pressed="${SEND.style === k}">${c.name}</button>`).join("")}</div>
@@ -789,18 +817,20 @@ function sendView(id, change) {
     ${uses ? cs.map(c => `<label class="ck"><input type="checkbox" data-card="${c.id}" ${on.includes(c) ? "checked" : ""}><span class="grow">${esc(c.title)}</span><a href="${esc(db.url(c.path))}" target="_blank" rel="noopener">View</a></label>`).join("") + (cs.length ? `<button class="btn" id="fileBtn" data-act="file" data-id="${g.id}" disabled>Preparing file…</button>` : "") : ""}
     ${noDate.length ? `<div class="note">Date not set: ${esc(noDate.map(f => f.name).join(", "))}. Add it in the Functions tab.</div>` : ""}
     ${!S.settings[lang === "gu" ? "host_gu" : "host_en"] ? `<div class="note">The host family name is blank. Add it in Functions &gt; Message settings.</div>` : ""}
-    <label class="f">Message with the card (you can edit it)<textarea id="stext" rows="14" lang="${lang}">${esc(messageFor(g, on, t, lang))}</textarea></label><button class="btn" data-act="copyMsg">Copy message</button></div>
+    <label class="f">Message with the card (you can edit it)<textarea id="stext" rows="14" lang="${lang}">${esc(messageFor({ ...g, title: SEND.title }, on, t, lang))}</textarea></label><button class="btn" data-act="copyMsg">Copy message</button></div>
     <div class="df">${t.inv ? `<button class="btn" data-act="waGo" data-id="${g.id}" ${g.mobile && !stop ? "" : "disabled"}>Message only</button><button class="btn wa" data-act="cardGo" data-id="${g.id}" data-needcard data-off="${stop || !g.mobile && !isPhone() ? 1 : 0}" disabled>${isPhone() ? "Send card" : "Copy card and open chat"}</button>` : `<button class="btn wa" data-act="waGo" data-id="${g.id}" ${g.mobile ? "" : "disabled"}>Open WhatsApp</button>`}</div>`);
   d.scrollTop = y;
-  if (t.inv && !none) showCard(g);
+  if (t.inv && !none) showCard({ ...g, title: SEND.title });
   d.onchange = async e => {
     const x = e.target, save = async p => { try { await saveGuest(id, p); } catch (err) { fail(err); } sendView(id, {}); };
-    if (x.id === "stpl") sendView(id, { tpl: x.value }); else if (x.id === "sgu") await save({ name_gu: x.value.trim() }); else if (x.id === "stitle") await save({ title: x.value });
+    if (x.id === "stpl") sendView(id, { tpl: x.value }); else if (x.id === "sgu") await save({ name_gu: x.value.trim() }); else if (x.id === "stitle") sendView(id, { title: x.value });
     else if (x.dataset.card) sendView(id, { off: x.checked ? SEND.off.filter(k => k !== x.dataset.card) : [...SEND.off, x.dataset.card] });
   };
   if (uses && cs.length) Promise.all(cs.map(getFile)).then(() => 1, () => 0).then(ok => { const b = $("#fileBtn"); if (!b || b.dataset.id !== id) return; b.disabled = !ok; b.textContent = !ok ? "File not loaded" : canShareFiles() ? "Send uploaded file" : "Download uploaded file"; });
 }
 async function markInvited(g) {
+  const now = S.guests.find(x => x.id === g.id), keep = {}; if (now.lang !== SEND.lang) keep.lang = SEND.lang; if ((now.title || "") !== SEND.title) keep.title = SEND.title;
+  if (Object.keys(keep).length) await saveGuest(g.id, keep).catch(fail);
   const t = templates().find(x => x.id === SEND?.tpl); if (!t || !(t.inv || (t.gu + t.en).includes("{links}"))) return;
   await askSent(g);
 }
@@ -918,6 +948,7 @@ const people2 = () => { const m = new Map(); for (const p of [...S.members.map(x
 const samePerson = (a, b) => (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
 const personMobile = p => [...liveT()].reverse().find(t => t.mobile && samePerson(t.person, p))?.mobile || "";
 function badge() {
+  drawBar();
   const n = S.tasks.length ? liveT().filter(isLate).length : 0, b = $("#nav [data-v=tasks]");
   b.innerHTML = `Tasks${n ? ` <span class="bdg" aria-label="${n} overdue">${n}</span>` : ""}`;
 }
@@ -936,7 +967,38 @@ function vTasks() {
   };
   drawTasks();
 }
+const TSEL = new Set();
+function drawBar() {
+  for (const id of [...TSEL]) if (!liveT().some(t => t.id === id)) TSEL.delete(id);
+  const on = V.tab === "tasks" && V.tview === "list" && TSEL.size > 0, b = $("#bulk"); b.hidden = !on;
+  if (on) b.innerHTML = `<div class="wrap"><b>${TSEL.size} selected</b><button class="btn" data-act="bulkStatus">Status</button><button class="btn" data-act="bulkAssign">Assign</button><button class="btn" data-act="bulkDel">Delete</button><button class="btn txt" data-act="bulkClear">Clear</button></div>`;
+}
+/* A status changes only after Save, never by a single click */
+function statusForm(ids) {
+  const L = ids.map(id => S.tasks.find(t => t.id === id)).filter(Boolean), one = L.length === 1 && L[0], back = $("#dlg").open ? $("#dlg [data-rit]")?.dataset.rit : null; if (!L.length) return;
+  openDlg(`<form id="stsform">${head("Update status")}<div class="db"><div>${one ? `<b>${esc(one.title)}</b><div class="meta">${esc([one.person || "Not assigned", whenText(one)].join(" · "))}</div>` : `<b>${L.length} tasks selected</b>`}</div>
+    <fieldset class="rad"><legend>Is it completed?</legend>${[["yes", "Yes", "The work is finished"], ["pending", "Pending", "The work is in progress"], ["no", "No", "The work has not started"]].map(([k, n, h]) => `<label class="ck"><input type="radio" name="status" value="${k}" ${one && one.status === k ? "checked" : ""} required><span>${n}<br><span class="meta">${h}</span></span></label>`).join("")}</fieldset>
+    <label class="f">Remarks${one ? "" : " (added to each selected task)"}<textarea name="note" rows="3" placeholder="Confirmed by phone, advance paid">${esc(one ? one.note : "")}</textarea></label></div>
+    <div class="df"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn pri">Save update</button></div></form>`);
+  $("#stsform").onsubmit = e => submit(e, async fd => {
+    const status = fd.get("status"), note = fd.get("note").trim();
+    if (one) await db.update("tasks", one.id, { status, note }, one.updated_at);
+    else if (!note) await db.patchTasks(ids, { status });
+    else for (const t of L) await db.update("tasks", t.id, { status, note: [t.note, note].filter(Boolean).join("; ") }, t.updated_at);
+    TSEL.clear();
+  }).then(() => { if (back && !$("#dlg").open) ritualView(back); });
+}
+function assignForm(ids) {
+  openDlg(`<form id="asform">${head("Assign tasks")}<div class="db"><b>${ids.length} ${ids.length === 1 ? "task" : "tasks"} selected</b><div class="meta">Blank fields are left unchanged.</div><label class="f">Responsible person<input name="person" list="tp" autocomplete="off"></label><label class="f">Deadline<input name="deadline" type="date"></label></div><div class="df"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn pri">Save update</button></div></form>`);
+  $("#asform").onsubmit = e => submit(e, async fd => { const p = fd.get("person").trim(), d = fd.get("deadline"), patch = { ...(p ? { person: p, mobile: personMobile(p) } : {}), ...(d ? { deadline: d } : {}) }; if (!p && !d) throw new Error("Enter a person or a deadline."); await db.patchTasks(ids, patch); TSEL.clear(); });
+}
+function deletedTasks() {
+  const L = S.tasks.filter(t => t.deleted_at).sort((a, b) => b.deleted_at.localeCompare(a.deleted_at));
+  openDlg(`<form id="dtform">${head("Deleted tasks")}<div class="db">${L.map(t => `<label class="ck"><input type="checkbox" name="d" value="${t.id}"><span>${t.serial_no}. ${esc(t.title)}<br><span class="meta">Deleted ${esc(fmtAt(t.deleted_at))} by ${esc(memberName(t.updated_by))}</span></span></label>`).join("") || "No deleted tasks."}</div><div class="df"><button class="btn pri">Restore selected</button></div></form>`);
+  $("#dtform").onsubmit = e => { const ids = new FormData(e.target).getAll("d"); if (!ids.length) { e.preventDefault(); return toast("Select the tasks to restore."); } submit(e, () => db.patchTasks(ids, { deleted_at: null })); };
+}
 function drawTasks() {
+  drawBar();
   const all = liveT(), done = all.filter(t => t.status === "yes").length, late = all.filter(isLate).length, week = all.filter(t => t.status !== "yes" && t.deadline && daysTo(t.deadline) >= 0 && daysTo(t.deadline) <= 7).length;
   const tile = (k, l, n, c) => `<button class="ticket" style="--c:var(--${c})" data-act="tfil" data-v="${k}" aria-pressed="${V.tfil === k}"><span class="n">${l}</span><b>${n}</b></button>`;
   $("#ttop").innerHTML = `<div class="tickets four">${tile("open", "To do", all.length - done, "f1")}${tile("late", "Overdue", late, "f0")}${tile("week", "Next 7 days", week, "f2")}${tile("yes", "Completed", done, "f3")}</div>${all.length ? `<div class="prog" role="img" aria-label="${done} of ${all.length} tasks completed"><span style="width:${done / all.length * 100}%"></span></div><p class="meta" style="margin:6px 0 14px">${done} of ${all.length} tasks completed</p>` : ""}`;
@@ -947,14 +1009,9 @@ function drawTasks() {
   for (const t of L) out.get(t.status === "yes" ? "Completed" : G.find(g => g[1](t))[0]).push(t);
   const P = people2().filter(p => all.some(t => samePerson(t.person, p))), pr = P.map(p => { const M = all.filter(t => samePerson(t.person, p)); return { p, n: M.length, d: M.filter(t => t.status === "yes").length, l: M.filter(isLate).length }; });
   $("#tlist").innerHTML = `<div class="row" style="margin-bottom:10px"><select id="tper" class="grow" style="width:auto" aria-label="Responsible person">${opts([...P.map(p => [p, p]), ["-", "Not assigned"]], V.tper, "Everyone")}</select>${V.tfil ? `<button class="btn" data-act="tfil" data-v="${V.tfil}">Show all</button>` : ""}</div>
-  ${[...out].filter(([, l]) => l.length).map(([k, l]) => `<h3 class="tg ${k === "Overdue" ? "bad" : ""}">${k} (${l.length})</h3><ul class="list">${l.map(t => `<li class="tk ${t.status === "yes" ? "done" : ""}"><input type="checkbox" data-tdone="${t.id}" ${t.status === "yes" ? "checked" : ""} aria-label="Completed: ${esc(t.title)}"><button class="g" data-act="editT" data-id="${t.id}"><span class="nm"><span class="meta">${t.serial_no}.</span> ${esc(t.title)}</span><span class="st ${t.status === "yes" ? "ok" : ""}">${t.priority === "high" && t.status !== "yes" ? "Urgent" : ""}</span><span class="meta" ${isLate(t) ? `style="color:#A01313;font-weight:600"` : ""}>${esc(whenText(t))}</span><span class="meta"></span><span class="meta" style="grid-column:1/-1">${esc(t.person || "Not assigned")}${S.events.some(x => x.id === t.event_id && !x.deleted_at) ? " · " + esc(S.events.find(x => x.id === t.event_id).title) : ""}${t.note ? " · " + esc(t.note) : ""}</span></button><select data-tst="${t.id}" aria-label="Completed status: ${esc(t.title)}">${Object.entries(DONE).map(([k, n]) => `<option value="${k}" ${t.status === k ? "selected" : ""}>${n}</option>`).join("")}</select></li>`).join("")}</ul>`).join("") || `<ul class="list"><li class="empty">${all.length ? "No tasks match this filter." : "No tasks yet. Write them above, or select “Suggested tasks” for a ready wedding checklist."}</li></ul>`}
+  ${[...out].filter(([, l]) => l.length).map(([k, l]) => `<div class="tgr"><h3 class="tg ${k === "Overdue" ? "bad" : ""}">${k} (${l.length})</h3><button class="btn txt" data-act="selGroup" data-ids="${l.map(t => t.id).join()}">${l.every(t => TSEL.has(t.id)) ? "Clear selection" : "Select all"}</button></div><ul class="list">${l.map(t => `<li class="tk ${t.status === "yes" ? "done" : ""}"><input type="checkbox" data-tsel="${t.id}" ${TSEL.has(t.id) ? "checked" : ""} aria-label="Select: ${esc(t.title)}"><button class="g" data-act="editT" data-id="${t.id}"><span class="nm"><span class="meta">${t.serial_no}.</span> ${esc(t.title)}</span><span class="st ${t.status === "yes" ? "ok" : ""}">${t.priority === "high" && t.status !== "yes" ? "Urgent" : ""}</span><span class="meta" ${isLate(t) ? `style="color:#A01313;font-weight:600"` : ""}>${esc(whenText(t))}</span><span class="meta"></span><span class="meta" style="grid-column:1/-1">${esc(t.person || "Not assigned")}${S.events.some(x => x.id === t.event_id && !x.deleted_at) ? " · " + esc(S.events.find(x => x.id === t.event_id).title) : ""}${t.note ? " · " + esc(t.note) : ""}</span></button><button class="btn stb s-${t.status}" data-act="statusT" data-id="${t.id}" aria-label="Completed: ${DONE[t.status]}. Update ${esc(t.title)}">${DONE[t.status]}</button></li>`).join("")}</ul>`).join("") || `<ul class="list"><li class="empty">${all.length ? "No tasks match this filter." : "No tasks yet. Write them above, or select “Suggested tasks” for a ready wedding checklist."}</li></ul>`}
   ${pr.length ? `<section class="panel" style="margin-top:20px"><h2>Responsibilities</h2>${pr.map(x => `<div class="item"><div><b>${esc(x.p)}</b><div class="meta">${x.d} of ${x.n} completed${x.l ? ` · <span style="color:#A01313;font-weight:600">${x.l} overdue</span>` : ""}</div></div>${x.d < x.n ? `<button class="btn" data-act="remind" data-p="${esc(x.p)}">Remind</button>` : `<span class="st" style="color:var(--ok);font-weight:600">✓ All done</span>`}</div>`).join("")}</section>` : ""}
-  ${all.length ? `<div class="row" style="margin-top:14px"><button class="btn" data-act="taskCsv">Download for Excel (CSV)</button></div>` : ""}`;
-}
-async function saveTask(id, patch) {
-  const t = S.tasks.find(x => x.id === id);
-  try { const r = await db.update("tasks", id, patch, t.updated_at); S.tasks[S.tasks.findIndex(x => x.id === id)] = r; toast(patch.status === "yes" ? "Task completed" : "Changes saved"); } catch (e) { fail(e); }
-  if (V.tab === "tasks") drawTasks(); badge();
+  <div class="row" style="margin-top:14px">${all.length ? `<button class="btn" data-act="taskCsv">Download for Excel (CSV)</button>` : ""}${S.tasks.some(t => t.deleted_at) ? `<button class="btn" data-act="trashT">Deleted tasks (${S.tasks.filter(t => t.deleted_at).length})</button>` : ""}</div>`;
 }
 function taskForm(id) {
   const t = S.tasks.find(x => x.id === id); if (!t || t.deleted_at) return toast("Task not found."); const fromR = $("#dlg").open ? $("#dlg [data-rit]")?.dataset.rit : null;
@@ -1037,12 +1094,12 @@ function drawPlan() {
 function ritualView(id, keep) {
   const r = S.events.find(x => x.id === id); if (!r || r.deleted_at) return toast("Ritual not found."); const T = tasksOf(r), left = ideas(r).filter(([t]) => !T.some(x => samePerson(x.title, t))), y = keep ? $("#dlg").scrollTop : 0;
   const d = openDlg(`${head(r.title)}<div class="db" data-rit="${id}"><div><b>${esc([r.event_date ? longDay(r.event_date) : "Date not set", time12(r.start_time) || "Time not set"].join(", "))}</b><div class="meta">${esc([r.place, r.person ? "Responsible: " + r.person : "Responsible person not assigned", r.note].filter(Boolean).join(" · "))}</div></div>
-    <div><h3>Tasks</h3>${T.map(t => `<div class="fn" style="--c:var(--ink)"><label><input type="checkbox" data-rdone="${t.id}" ${t.status === "yes" ? "checked" : ""}><span>${esc(t.title)}<br><span class="meta" ${isLate(t) ? `style="color:#A01313"` : ""}>${esc([t.person || "Not assigned", whenText(t)].join(" · "))}</span></span></label><button class="btn" data-act="editT" data-id="${t.id}">Edit</button></div>`).join("") || `<div class="meta">No tasks yet.</div>`}</div>
+    <div><h3>Tasks</h3>${T.map(t => `<div class="fn" style="--c:var(--ink)"><button class="rt" data-act="editT" data-id="${t.id}"><span>${esc(t.title)}<br><span class="meta" ${isLate(t) ? `style="color:#A01313"` : ""}>${esc([t.person || "Not assigned", whenText(t), t.note].filter(Boolean).join(" · "))}</span></span></button><button class="btn stb s-${t.status}" style="margin:0" data-act="statusT" data-id="${t.id}" aria-label="Completed: ${DONE[t.status]}. Update ${esc(t.title)}">${DONE[t.status]}</button></div>`).join("") || `<div class="meta">No tasks yet.</div>`}</div>
     <form id="rqf" class="share"><label class="f">Add a task for this ritual<input name="title" autocomplete="off"></label><div class="two"><label class="f">Responsible person<input name="person" value="${esc(r.person)}" autocomplete="off" list="tp2"></label><label class="f">Deadline<input name="deadline" type="date" value="${esc(r.event_date ? ritualDeadline(r, -2) : "")}"></label></div><datalist id="tp2">${people2().map(p => `<option value="${esc(p)}">`).join("")}</datalist><button class="btn">Add task</button></form>
     ${left.length ? `<button class="btn" data-act="ideasR" data-id="${id}">Suggested tasks (${left.length})</button>` : ""}</div>
     <div class="df"><button class="btn" data-act="delR" data-id="${id}">Delete</button><button class="btn pri" data-act="editR" data-id="${id}">Edit ritual</button></div>`);
   d.scrollTop = y;
-  d.onchange = async e => { const k = e.target.dataset.rdone; if (k) { await saveTask(k, { status: e.target.checked ? "yes" : "pending" }); ritualView(id, true); } };
+
   $("#rqf").onsubmit = async e => { e.preventDefault(); const fd = new FormData(e.target), title = fd.get("title").trim(), person = fd.get("person").trim(); if (!title) return toast("Write the task."); try { await db.insertTasks([{ title, person, mobile: personMobile(person), deadline: fd.get("deadline") || null, event_id: id }]); await refresh(); ritualView(id, true); toast("Task added"); } catch (x) { fail(x); } };
 }
 function ritualForm(id) {
@@ -1083,7 +1140,7 @@ function fnForm(id) {
   const f = S.functions.find(x => x.id === id) || { name: "", event_date: "", event_time: "", venue: "" };
   openDlg(`<form id="fform">${head(id ? "Edit function" : "Add function")}<div class="db">
     <label class="f">Function name<input name="name" required value="${esc(f.name)}"></label>
-    <div class="two"><label class="f">Date<input name="event_date" type="date" value="${esc(f.event_date)}"></label><label class="f">Time<input name="event_time" placeholder="7:00 PM" value="${esc(f.event_time)}"></label></div>
+    <div class="two"><label class="f">Date<input name="event_date" type="date" value="${esc(f.event_date)}"></label><label class="f">Time<input name="event_time" placeholder="7:00 PM or Dinner 7:00 PM, Muhurat 8:00 PM" value="${esc(f.event_time)}"></label></div>
     <label class="f">Venue<input name="venue" value="${esc(f.venue)}"></label>
     <label class="f">Function name in Gujarati<input name="name_gu" lang="gu" value="${esc(f.name_gu || (f.name ? fnGu(f) : ""))}" placeholder="શુભ લગ્ન"></label><label class="f">Venue in Gujarati<input name="venue_gu" lang="gu" value="${esc(f.venue_gu)}"></label>
     <label class="f">Google Maps link<input name="map_url" type="url" value="${esc(f.map_url)}" placeholder="https://maps.app.goo.gl/…"></label></div>
@@ -1311,7 +1368,7 @@ const A = {
   tab(b) { V.tab = b.dataset.v; render(); scrollTo(0, 0); },
   fn(b) { V.fn = V.fn === b.dataset.id ? "" : b.dataset.id; V.tab = "guests"; render(); },
   add() { guestForm(); }, imp() { importPick(); }, impGo() { return importRun(); }, impBack() { importMap(); }, impCheck() { importCheck(); },
-  all(b) { return setComing(b.closest("[data-guest]").dataset.guest, b.dataset.f, "all"); }, none(b) { return setComing(b.closest("[data-guest]").dataset.guest, b.dataset.f, 0); },
+  all(b) { fillCome(b, S.guests.find(g => g.id === b.closest("[data-guest]").dataset.guest).invites[b.dataset.f].n); }, none(b) { fillCome(b, 0); }, saveG(b) { return saveGuestView(b.dataset.id); },
   async impUndo() { if (await ask(`Remove the ${IMP.ids.length} guests added by this import? They will move to the “Deleted” filter.`, "Undo import")) { await db.trashMany(IMP.ids); await refresh(); $("#dlg").close(); toast("Import undone"); } }, open(b) { return guestView(b.dataset.id); }, edit(b) { guestForm(b.dataset.id); }, close() { $("#dlg").close(); }, csv,
   more() { V.logLimit += 200; vLog(); }, editFn(b) { fnForm(b.dataset.id); }, editCard(b) { cardForm(b.dataset.id); },
   inc(b) { step(b, 1); }, dec(b) { step(b, -1); },
@@ -1320,7 +1377,7 @@ const A = {
   async restore(b) { await saveGuest(b.dataset.id, { deleted_at: null }); guestView(b.dataset.id); },
   async delFn(b) { const f = S.functions.find(x => x.id === b.dataset.id), n = live().filter(g => g.invites?.[f.id]).length; if (await ask(`Delete the function “${f.name}”? It has ${n} guest ${n === 1 ? "entry" : "entries"}. This cannot be undone.`, "Delete")) { await db.remove("functions", f.id); if (V.fn === f.id) V.fn = ""; await refresh(); $("#dlg").close(); } },
   async delCard(b) { const c = S.cards.find(x => x.id === b.dataset.id); if (await ask(`Delete the card “${c.title}”? Links already sent to guests will stop working. This cannot be undone.`, "Delete")) { await db.remove("cards", c.id); await db.removeFile(c.path).catch(console.error); await refresh(); $("#dlg").close(); } },
-  wa(b) { sendView(b.dataset.id); }, lang(b) { const id = SEND.id; sendView(id, { lang: b.dataset.v }); return saveGuest(id, { lang: b.dataset.v }); },
+  wa(b) { sendView(b.dataset.id); }, lang(b) { const id = SEND.id; sendView(id, { lang: b.dataset.v }); },
   async waGo(b) {
     const g = S.guests.find(x => x.id === b.dataset.id), text = $("#stext").value, gu = $("#sgu")?.value.trim();
     window.open(waLink(g.mobile, text), "_blank", "noopener");
@@ -1341,6 +1398,9 @@ const A = {
   },
   async copyMsg() { await navigator.clipboard.writeText($("#stext").value); toast("Message copied"); },
   tfil(b) { if (V.tview === "plan") { V.tview = "list"; V.tfil = b.dataset.v; vTasks(); } else { V.tfil = V.tfil === b.dataset.v ? "" : b.dataset.v; drawTasks(); } }, editT(b) { taskForm(b.dataset.id); }, starter() { starterView(); }, taskCsv,
+  statusT(b) { statusForm([b.dataset.id]); }, bulkStatus() { statusForm([...TSEL]); }, bulkAssign() { assignForm([...TSEL]); }, bulkClear() { TSEL.clear(); drawTasks(); }, trashT() { deletedTasks(); },
+  selGroup(b) { const ids = b.dataset.ids.split(","), off = ids.every(i => TSEL.has(i)); ids.forEach(i => off ? TSEL.delete(i) : TSEL.add(i)); drawTasks(); },
+  async bulkDel() { const n = TSEL.size; if (await ask(`Delete ${n} selected ${n === 1 ? "task" : "tasks"}? You can bring them back from “Deleted tasks”.`, "Delete")) { await db.patchTasks([...TSEL], { deleted_at: new Date().toISOString() }); TSEL.clear(); await refresh(); toast(`${n} ${n === 1 ? "task" : "tasks"} deleted`); } },
   tview(b) { V.tview = b.dataset.v; vTasks(); }, editR(b) { ritualForm(b.dataset.id); }, openR(b) { ritualView(b.dataset.id); }, moreR() { moreRituals(); }, ideasR(b) { ideasView([b.dataset.id]); }, allIdeas() { ideasView(liveR().map(x => x.id)); },
   sharePlan() { planShare(); }, plang(b) { planShare(b.dataset.v); }, pgo() { window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent($("#ptext").value)}`, "_blank", "noopener"); },
   async delR(b) { const x = S.events.find(e => e.id === b.dataset.id), n = tasksOf(x).length; if (await ask(`Delete the ritual “${x.title}”?${n ? ` Its ${n} ${n === 1 ? "task" : "tasks"} will stay in the task list.` : ""}`, "Delete")) { await db.update("events", x.id, { deleted_at: new Date().toISOString() }, x.updated_at); await refresh(); $("#dlg").close(); toast("Ritual deleted"); } },
@@ -1363,9 +1423,11 @@ const A = {
   },
   async logout() { await db.signOut(); location.reload(); }
 };
+function fillCome(b, n) { const i = $(`[data-come="${b.dataset.f}"]`); i.value = n; i.dispatchEvent(new Event("input", { bubbles: true })); }
 function step(b, k) { const i = $("input", b.parentElement); i.value = Math.min(999, Math.max(1, (+i.value || 1) + k)); i.dispatchEvent(new Event("input", { bubbles: true })); }
 document.addEventListener("click", async e => {
   const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
+  if (GDIRTY && $("#dlg").open && ["close", "edit", "wa", "del"].includes(b.dataset.act)) { if (!await ask("Your update has not been saved. Leave without saving?", "Leave without saving")) return; GDIRTY = false; }
   try { await A[b.dataset.act]?.(b); } catch (x) { fail(x); }
 });
 document.addEventListener("input", e => { if (e.target.id === "q") { V.q = e.target.value; drawList(); } });
@@ -1374,24 +1436,17 @@ document.addEventListener("change", async e => {
   try {
     if (m) { V[m] = t.value; drawList(); }
     else if (t.id === "tper") { V.tper = t.value; drawTasks(); }
-    else if (t.dataset.tdone) await saveTask(t.dataset.tdone, { status: t.checked ? "yes" : "pending" });
-    else if (t.dataset.tst) await saveTask(t.dataset.tst, { status: t.value });
+    else if (t.dataset.tsel) { t.checked ? TSEL.add(t.dataset.tsel) : TSEL.delete(t.dataset.tsel); const y = scrollY; drawTasks(); scrollTo(0, y); $(`[data-tsel="${t.dataset.tsel}"]`)?.focus({ preventScroll: true }); }
     else if (t.id === "dim") { V.dim = t.value; vSummary(); }
     else if (t.id === "lby") { V.logBy = t.value; vLog(); }
     else if (t.id === "demoUser") { db.setUser(t.value); S.me = { id: t.value }; render(); }
-    else if ("come" in t.dataset || "sent" in t.dataset || "rsvp" in t.dataset || "hotel" in t.dataset) {
-      const id = t.closest("[data-guest]").dataset.guest;
-      if ("come" in t.dataset) return await setComing(id, t.dataset.come, t.value.trim() === "" ? null : Math.min(999, Math.max(0, parseInt(t.value) || 0)));
-      if ("rsvp" in t.dataset || "hotel" in t.dataset) {
-        try { await saveGuest(id, g => "hotel" in t.dataset ? { hotel: t.value } : { rsvp: !!t.value, ...(t.value ? { invites: fillComing(g.invites) } : {}) }); toast("Changes saved"); } finally { guestView(id, true); }
-        return;
-      }
-      try { await saveGuest(id, { sent_at: t.checked ? new Date().toISOString() : null }); toast("Changes saved"); }
-      finally { guestView(id, true); }
-    }
   } catch (x) { fail(x); }
 });
 document.addEventListener("submit", e => { if (e.target.id === "setForm") submit(e, fd => db.update("settings", 1, { title: fd.get("title").trim(), host_gu: fd.get("host_gu").trim(), host_en: fd.get("host_en").trim(), lang: fd.get("lang") })); else if (e.target.id === "budForm") { const n = amt(new FormData(e.target).get("budget") || 0); if (n === null) { e.preventDefault(); toast("Enter the budget as a number."); } else submit(e, () => db.update("settings", 1, { budget: n })); } });
+$("#dlg").addEventListener("cancel", async e => { if (!GDIRTY) return; e.preventDefault(); if (await ask("Your update has not been saved. Leave without saving?", "Leave without saving")) { GDIRTY = false; $("#dlg").close(); } });
+$("#dlg").addEventListener("close", () => { GDIRTY = false; });
+// Scrolling over a number must not change it
+document.addEventListener("wheel", () => { if (document.activeElement?.type === "number") document.activeElement.blur(); }, { passive: true });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.me && !DEMO) refreshSoon(); });
 
 /* ------------------------------ Start ------------------------------ */

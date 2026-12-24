@@ -168,6 +168,12 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 @media(max-width:620px){dialog.sheet{max-height:calc(100dvh - 12px - env(safe-area-inset-top))}}
 .ln{border:0;background:none;color:var(--kanku);font-weight:600;text-decoration:underline;text-decoration-color:#C98A1B;text-underline-offset:4px;min-height:40px;min-width:40px;padding:4px 0 4px 8px;text-align:right;font-variant-numeric:tabular-nums}td:first-child .ln{text-align:left;padding-left:0}td:has(.ln){padding-block:2px}p .ln{min-width:0;min-height:36px;padding:2px}
 .drill{background:#fff;border:1px solid var(--line);border-top:5px solid var(--gold);border-radius:14px;padding:12px 16px;margin-bottom:12px;box-shadow:0 3px 10px #5c0a221f}.drill h2{overflow-wrap:anywhere;margin:4px 0}
+.lbt{display:grid;gap:6px;flex:none}
+body[data-tab=view]{padding-bottom:calc(96px + env(safe-area-inset-bottom));font-size:18px}body[data-tab=view] .meta{font-size:15.5px}
+.vbar{display:grid;grid-template-columns:1fr;gap:8px;position:sticky;top:env(safe-area-inset-top);background:var(--bg);padding:8px 0;z-index:3}@media(min-width:620px){.vbar{grid-template-columns:2fr 1fr}}.vbar input,.vbar select{font-size:18px!important;min-height:50px}
+.vg{background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:12px;overflow:hidden}.vg summary{font:400 21px/1.2 "Rozha One","Mukta Vaani",Georgia,serif;color:var(--kanku);padding:13px 16px;cursor:pointer;background:#FFF1D2}.vg summary span{font:600 16px "Mukta Vaani",system-ui,sans-serif;color:var(--mute)}
+.vg ol{margin:0;padding:0 16px 4px 46px}.vg li{padding:11px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.vg li:first-child{border-top:0}.vg li b{font-weight:600}.vg .pill{font-size:15px}
+.vtell{position:fixed;left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));max-width:560px;margin:auto;min-height:54px;font-size:17px;z-index:4;box-shadow:0 5px 16px #33141c40}
 </style>
 </head>
 <body data-tab="login">
@@ -210,7 +216,7 @@ const SIDES = ["Groom's side", "Bride's side"];
 const RS = { pending: "Awaiting reply", yes: "Attending", no: "Not attending" };
 const MAX_FILE = 15 * 1024 * 1024, TYPES = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
-const S = { me: null, members: [], vendors: [], expenses: [], tasks: [], events: [], functions: [], guests: [], cards: [], settings: { title: "", message: "" }, log: [] };
+const S = { me: null, members: [], vendors: [], expenses: [], tasks: [], events: [], view_links: [], functions: [], guests: [], cards: [], settings: { title: "", message: "" }, log: [] };
 const V = { tab: "guests", fn: "", q: "", by: "", cat: "", status: "", drill: null, back: null, sort: "serial", dim: "category", tview: "list", tfil: "", tper: "", logBy: "", logLimit: 100, last: null };
 const fnColor = id => `--c:var(--f${Math.max(0, S.functions.findIndex(f => f.id === id)) % 6})`;
 const memberName = id => S.members.find(m => m.user_id === id)?.name || (id ? "Former member" : "Dashboard");
@@ -277,9 +283,9 @@ function supaStore(cfg) {
     async signIn(email, password) { return ok(await sb.auth.signInWithPassword({ email, password })).user; },
     async signOut() { await sb.auth.signOut({ scope: "local" }); },
     async load() {
-      let needUpdate = false, needTasks = false; const extra = t => all(t, "created_at").catch(e => { if (!/PGRST205|42P01/.test(e.code)) throw e; t === "tasks" || t === "events" ? needTasks = true : needUpdate = true; return []; });
-      const [members, functions, guests, cards, settings, vendors, expenses, tasks, events] = await Promise.all([all("members", "name"), all("functions", "sort"), all("guests", "name"), all("cards", "title"), all("settings", "id"), extra("vendors"), extra("expenses"), extra("tasks"), extra("events")]);
-      return { members, functions, guests, cards, settings: settings[0] || { title: "" }, vendors, expenses, tasks, events, needUpdate, needTasks };
+      let needUpdate = false, needTasks = false, needLinks = false; const extra = t => all(t, "created_at").catch(e => { if (!/PGRST205|42P01/.test(e.code)) throw e; t === "view_links" ? needLinks = true : t === "tasks" || t === "events" ? needTasks = true : needUpdate = true; return []; });
+      const [members, functions, guests, cards, settings, vendors, expenses, tasks, events, view_links] = await Promise.all([all("members", "name"), all("functions", "sort"), all("guests", "name"), all("cards", "title"), all("settings", "id"), extra("vendors"), extra("expenses"), extra("tasks"), extra("events"), extra("view_links")]);
+      return { members, functions, guests, cards, settings: settings[0] || { title: "" }, vendors, expenses, tasks, events, view_links, needUpdate, needTasks, needLinks };
     },
     async insert(t, row) { return ok(await sb.from(t).insert(row).select().single()); },
     async update(t, id, patch, seen) {
@@ -315,20 +321,21 @@ function demoStore() {
   D.members = [["u1", "Person 1"], ["u2", "Person 2"], ["u3", "Person 3"]].map(([user_id, name]) => ({ user_id, name }));
   D.functions = [["Pre-Wedding Event", "2027-02-10", "7:00 PM"], ["Wedding Ceremony", "2027-02-12", "10:30 AM"], ["Reception", "2027-02-14", "7:30 PM"]].map((x, i) => ({ id: "f" + i, name: x[0], event_date: x[1], event_time: x[2], venue: "Demo Hall", sort: i }));
   D.settings = { id: 1, title: "Our Wedding", message: "Dear {name},\n\nWe are delighted to invite you to our wedding celebrations.\n\n{functions}\n\nInvitation:\n{links}\n\nWe look forward to celebrating with you." };
-  D.settings.host_gu = "જોશી પરિવાર"; D.settings.host_en = "Joshi Family"; D.settings.lang = "gu"; D.settings.budget = 1500000; D.vendors = []; D.expenses = []; D.tasks = []; D.events = [];
+  D.settings.host_gu = "જોશી પરિવાર"; D.settings.host_en = "Joshi Family"; D.settings.lang = "gu"; D.settings.budget = 1500000; D.vendors = []; D.expenses = []; D.tasks = []; D.events = []; D.view_links = [];
   D.log = []; D.cards = []; D.guests = [];
   const put = (action, t, r, changes = {}) => D.log.unshift({ id: ++n, at: now(), user_id: user, user_name: memberN(user), action, entity: t, entity_id: String(r.id), label: r.name || r.title || "", changes });
   const chk = r => { const x = r.mobile && D.guests.find(y => y.id !== r.id && !y.deleted_at && y.mobile === r.mobile); if (x) throw new Error("DUPLICATE_MOBILE: " + x.name); };
   const memberN = id => D.members.find(m => m.user_id === id).name;
   const api = {
     async session() { return { id: user }; }, async signOut() { }, setUser(u) { user = u; },
-    async load() { return structuredClone({ members: D.members, functions: D.functions, guests: D.guests.toSorted((a, b) => a.name.localeCompare(b.name)), cards: D.cards, settings: D.settings, vendors: D.vendors, expenses: D.expenses, tasks: D.tasks, events: D.events }); },
+    async load() { return structuredClone({ members: D.members, functions: D.functions, guests: D.guests.toSorted((a, b) => a.name.localeCompare(b.name)), cards: D.cards, settings: D.settings, vendors: D.vendors, expenses: D.expenses, tasks: D.tasks, events: D.events, view_links: D.view_links }); },
     async insert(t, row) {
       const r = { id: uid(), ...structuredClone(row) };
       if (t === "guests") chk(r);
       if (t === "guests") Object.assign(r, { created_by: user, created_at: now(), updated_by: user, updated_at: now() + ++n, sent_at: r.sent_at ?? null, sent_by: r.sent_at ? user : null, sent_functions: r.sent_at ? Object.keys(r.invites) : null, deleted_at: null, rsvp: r.rsvp ?? false, hotel: r.hotel ?? "", serial_no: r.serial_no ?? Math.max(0, ...D.guests.map(x => x.serial_no)) + 1 });
       if (t === "tasks") Object.assign(r, { serial_no: Math.max(0, ...D.tasks.map(x => x.serial_no)) + 1, status: r.status || "no", priority: "normal", note: r.note || "", event_id: r.event_id || null });
-      if (t === "vendors" || t === "expenses" || t === "tasks" || t === "events") Object.assign(r, { created_by: user, created_at: now(), updated_by: user, updated_at: now() + ++n, deleted_at: null });
+      if (t === "view_links") Object.assign(r, { expires_at: new Date(Date.now() + 7 * 864e5).toISOString(), revoked_at: null, open_count: 0, last_opened_at: null });
+      if (t === "vendors" || t === "expenses" || t === "tasks" || t === "events" || t === "view_links") Object.assign(r, { created_by: user, created_at: now(), updated_by: user, updated_at: now() + ++n, deleted_at: null });
       D[t].push(r); put("insert", t, r); return structuredClone(r);
     },
     async update(t, id, patch, seen) {
@@ -384,7 +391,7 @@ function fail(e) {
   if (e?.conflict) { toast("Someone else has just updated this entry. The latest details are now loaded. Please try again."); return refresh(); }
   const dm = dupMsg(e); if (dm) return toast(dm);
   if (/JWT|session/i.test(e?.message || "")) { toast("Your session has expired. Please sign in again."); return; }
-  if (/serial_no|relation|family|rsvp|hotel|sent_functions|name_gu|venue_gu|map_url|title|lang|templates|host_|budget|vendors|expenses|tasks|event_id|events|delete_reason/.test(e?.message || "") && /column|schema/.test(e.message)) { toast("Database update required. Run supabase-update-8.sql in Supabase first."); return; }
+  if (/serial_no|relation|family|rsvp|hotel|sent_functions|name_gu|venue_gu|map_url|title|lang|templates|host_|budget|vendors|expenses|tasks|event_id|events|delete_reason/.test(e?.message || "") && /column|schema/.test(e.message)) { toast("Database update required. Run supabase-update-9.sql in Supabase first."); return; }
   toast(navigator.onLine === false ? "You are offline. Changes were not saved." : "Something went wrong: " + (e?.message || "unknown error"));
 }
 function ask(msg, okText, danger) {
@@ -482,7 +489,7 @@ function vGuests() {
     <select id="fst" aria-label="Status">${opts([["noreply", "RSVP not confirmed"], ["rsvp", "RSVP confirmed"], ["hotel", "Hotel required"], ["unsent", "Invitation not sent"], ["sent", "Invitation sent"], ["dup", "Possible duplicates"], ["nocard", "No uploaded card"], ["nomobile", "No mobile number"], ["nofn", "No function"], ...(V.drill ? [] : [["deleted", "Deleted"]])], V.status, "All statuses")}</select>
     <select id="fsort" aria-label="Sort by"><option value="serial">Sort: Serial no.</option><option value="name" ${V.sort === "name" ? "selected" : ""}>Sort: Name</option></select>
   </div>
-  <div class="row meta" style="margin-bottom:6px"><span id="cnt" class="grow"></span>${V.drill ? `<button class="btn" data-act="csv">Download this list</button>` : `<button class="btn txt" data-act="imp">Import Excel</button><button class="btn txt" data-act="csv">Download</button>`}</div>
+  <div class="row meta" style="margin-bottom:6px"><span id="cnt" class="grow"></span>${V.drill ? `<button class="btn" data-act="csv">Download this list</button>` : `<button class="btn txt" data-act="imp">Import Excel</button><button class="btn txt" data-act="csv">Download</button><button class="btn txt" data-act="links">Share for checking</button>`}</div>
   <ul class="list" id="list"></ul>${V.drill ? "" : `<button class="btn pri fab" data-act="add">+ Add guest</button>`}`;
   drawList();
 }
@@ -534,6 +541,7 @@ function describe(l) {
   for (const [k, [a, b]] of Object.entries(l.changes || {})) {
     if (k === "deleted_at" || k === "completed_at" || k === "completed_by" || k === "sent_functions" || k === "file_name" || k === "mime") continue;
     if (k === "delete_reason") { if (b) out.push("Reason: " + b); continue; }
+    if (k === "revoked_at") { out.push("Link stopped"); continue; }
     if (k === "sent_at") out.push(b ? "Marked as sent" : "Marked as not sent");
     else if (k === "invites") for (const id of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) {
       const x = a?.[id], y = b?.[id]; if (JSON.stringify(x) === JSON.stringify(y)) continue;
@@ -546,7 +554,7 @@ function describe(l) {
   }
   return out;
 }
-const ACT = { insert: "added", update: "updated", delete: "deleted", restore: "restored" }, ENT = { guests: "", functions: "function ", cards: "card ", settings: "settings ", vendors: "vendor ", expenses: "expense ", tasks: "task ", events: "ritual " };
+const ACT = { insert: "added", update: "updated", delete: "deleted", restore: "restored" }, ENT = { guests: "", functions: "function ", cards: "card ", settings: "settings ", vendors: "vendor ", expenses: "expense ", tasks: "task ", events: "ritual ", view_links: "view-only link for " };
 const logRow = (l, link) => `<li class="log ${l.action === "delete" ? "del" : ""}"><b>${esc(l.user_name)}</b> ${ACT[l.action] || esc(l.action)} ${ENT[l.entity] ?? ""}<b>${esc(l.label)}</b><div class="ch">${describe(l).map(esc).join("<br>")}</div><div class="row meta">${esc(fmtAt(l.at))}${link && l.entity === "guests" ? `<button class="btn txt" data-act="open" data-id="${esc(l.entity_id)}">View guest</button>` : ""}</div></li>`;
 async function vLog() {
   $("#main").innerHTML = `<section class="panel"><div class="row"><h2 class="grow" style="margin:0">Activity history</h2><select id="lby" style="width:auto" aria-label="Person">${opts(S.members.map(m => [m.user_id, m.name]), V.logBy, "Everyone")}</select></div></section><ul class="list" id="loglist"><li class="empty">Loading…</li></ul>`;
@@ -916,7 +924,7 @@ function totals() {
   return { cost: sum("cost") + other, paid: sum("paid") + other, bal: sum("bal"), other, budget: +S.settings.budget || 0 };
 }
 function vMoney() {
-  if (S.needUpdate) { $("#main").innerHTML = `<section class="panel"><h2>Expenses</h2><div class="note">Database update required. Run supabase-update-8.sql in Supabase, then reload this page.</div></section>`; return; }
+  if (S.needUpdate) { $("#main").innerHTML = `<section class="panel"><h2>Expenses</h2><div class="note">Database update required. Run supabase-update-9.sql in Supabase, then reload this page.</div></section>`; return; }
   const t = totals(), L = liveV().sort((a, b) => (a.service || "").localeCompare(b.service || "") || a.name.localeCompare(b.name)), O = liveE().filter(e => !e.vendor_id).sort((a, b) => (b.paid_on || "").localeCompare(a.paid_on || ""));
   const up = L.map(v => ({ v, d: due(v) })).filter(x => x.d.bal && x.v.due_date).sort((a, b) => a.v.due_date.localeCompare(b.v.due_date)), cat = new Map();
   for (const v of L) cat.set(v.service || "Other", (cat.get(v.service || "Other") || 0) + due(v).cost); for (const e of O) cat.set(e.category || "Other", (cat.get(e.category || "Other") || 0) + +e.amount);
@@ -993,7 +1001,7 @@ function badge() {
   b.innerHTML = `Tasks${n ? ` <span class="bdg" aria-label="${n} overdue">${n}</span>` : ""}`;
 }
 function vTasks() {
-  if (S.needTasks) { $("#main").innerHTML = `<section class="panel"><h2>Tasks</h2><div class="note">Database update required. Run supabase-update-8.sql in Supabase, then reload this page.</div></section>`; return; }
+  if (S.needTasks) { $("#main").innerHTML = `<section class="panel"><h2>Tasks</h2><div class="note">Database update required. Run supabase-update-9.sql in Supabase, then reload this page.</div></section>`; return; }
   $("#main").innerHTML = `<div id="ttop"></div><div class="seg" role="group" aria-label="View" style="margin-bottom:14px"><button data-act="tview" data-v="list" aria-pressed="${V.tview === "list"}">Tasks</button><button data-act="tview" data-v="plan" aria-pressed="${V.tview === "plan"}">Schedule</button></div>${V.tview === "plan" ? `<div id="plan"></div>` : `
   <form class="panel" id="qform"><label class="f" for="qt">Add tasks quickly<span class="meta" style="display:block;font-weight:400">Write one task on each line. Add the person and deadline now or later.</span></label><textarea id="qt" rows="2" placeholder="Confirm the caterer&#10;Book the priest"></textarea>
     <div class="two" style="margin-top:8px"><label class="f">Responsible person<input id="qp" list="tp" autocomplete="off"></label><label class="f">Deadline<input id="qd" type="date"></label></div>
@@ -1237,6 +1245,71 @@ function planText(lang) {
 }
 function planShare(lang = S.settings.lang || "gu") {
   openDlg(`${head("Share schedule")}<div class="db"><div class="seg" role="group" aria-label="Message language"><button data-act="plang" data-v="gu" aria-pressed="${lang === "gu"}">ગુજરાતી</button><button data-act="plang" data-v="en" aria-pressed="${lang === "en"}">English</button></div><div class="meta">Meant for family and helpers. Guests should receive the invitation, which shows only their own functions.</div><label class="f">Message (you can edit it)<textarea id="ptext" rows="18" lang="${lang}">${esc(planText(lang))}</textarea></label></div><div class="df"><button class="btn wa" data-act="pgo">Open WhatsApp</button></div>`);
+}
+
+/* ------------------------------ View-only links for family elders ------------------------------ */
+const newToken = () => [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16).padStart(2, "0")).join("");
+const viewUrl = l => location.href.split("#")[0].split("?")[0] + "#view=" + l.token;
+const linkState = l => l.revoked_at ? "Stopped" : new Date(l.expires_at) <= new Date() ? "Expired" : "Active";
+function viewMsg(l) {
+  const gu = l.lang === "gu", host = gu ? S.settings.host_gu : S.settings.host_en, iso = new Date(l.expires_at), day = `${iso.getFullYear()}-${String(iso.getMonth() + 1).padStart(2, "0")}-${String(iso.getDate()).padStart(2, "0")}`, till = fnParts({ name: "", event_date: day }, l.lang).date.replace(/^તા\. /, "");
+  return gu ? `🌸 *લગ્ન મહેમાન યાદી* 🌸\n\nઆદરણીય ${guessGu(bareName(l.name)) || bareName(l.name)},\nસાદર નમસ્કાર.\n\nચિ. નચિકેત તથા ચિ. દર્શિનીના શુભ પ્રસંગ માટે તૈયાર કરેલી મહેમાનોની યાદી આપને જોવા માટે મોકલીએ છીએ. કોઈ સ્વજનનું નામ રહી ગયું હોય અથવા કોઈ ભૂલ જણાય, તો કૃપા કરીને અમને જણાવશો.\n\n${viewUrl(l)}\n\nઆ લિંક ${till} સુધી જ ચાલશે. યાદીમાં મહેમાનોની અંગત માહિતી હોવાથી, કૃપા કરીને આ લિંક બીજા કોઈને મોકલશો નહીં.${host ? "\n\n" + host : ""}`
+    : `🌸 *Wedding Guest List* 🌸\n\nRespected ${nice(bareName(l.name))},\n\nWe are sharing the guest list for the wedding of Nachiket and Darshini for you to look through. If anyone has been missed, or if something is not right, kindly let us know.\n\n${viewUrl(l)}\n\nThis link works only until ${till}. As it contains guests’ personal details, please do not forward it to anyone else.${host ? "\n\n" + host : ""}`;
+}
+function linksView() {
+  if (S.needLinks) return void openDlg(`${head("Share for checking")}<div class="db"><div class="note">Database update required. Run supabase-update-9.sql in Supabase, then reload this page.</div></div>`);
+  const L = [...S.view_links].sort((a, b) => b.created_at.localeCompare(a.created_at)), mine = L.find(l => l.created_by === S.me.id && l.reply_mobile)?.reply_mobile || "";
+  openDlg(`${head("Share for checking")}<div class="db"><div class="meta">The person can only look at the guest list. They do not sign in, and they cannot add, change, delete or download anything. The link stops working after 7 days.</div>
+    <form id="lform" class="share" novalidate><h3>New link</h3><label class="f">Name<input name="name" autocomplete="off"></label><label class="f">Their mobile no.<input name="mobile" type="tel" autocomplete="off"></label>
+      <label class="f">Your WhatsApp no. for their replies (optional)<input name="reply" type="tel" autocomplete="off" value="${esc(mine.startsWith("91") && mine.length === 12 ? mine.slice(2) : mine && "+" + mine)}"></label>
+      <label class="f">Language<select name="lang"><option value="gu">ગુજરાતી</option><option value="en" ${S.settings.lang === "en" ? "selected" : ""}>English</option></select></label>
+      <label class="ck"><input type="checkbox" name="show"><span>Show guests’ mobile numbers<br><span class="meta">Not needed for checking names</span></span></label><div class="err" id="lerr" role="alert" hidden></div><button class="btn pri">Create link</button></form>
+    ${L.length ? `<div><h3>Links</h3>${L.map(l => { const st = linkState(l), on = st === "Active"; return `<div class="item"><div><b>${esc(l.name)}</b> <span class="st ${on ? "ok" : ""}" style="font-weight:600;color:var(${on ? "--ok" : "--mute"})">${st}</span><div class="meta">${on ? "Until " + esc(fmtAt(l.expires_at)) : "Created " + esc(fmtAt(l.created_at))}<br>${l.open_count ? `Opened ${l.open_count} ${l.open_count === 1 ? "time" : "times"}, last on ${esc(fmtAt(l.last_opened_at))}` : "Not opened yet"}${l.show_mobile ? "<br>Mobile numbers are shown" : ""}<br>Shared by ${esc(memberName(l.created_by))}</div></div>${on ? `<div class="lbt"><button class="btn" data-act="linkSend" data-id="${l.id}">Send</button><button class="btn" data-act="linkStop" data-id="${l.id}">Stop</button></div>` : ""}</div>`; }).join("")}</div>` : ""}</div>`);
+  $("#lform").onsubmit = async e => {
+    e.preventDefault(); const fd = new FormData(e.target), m = phone(fd.get("mobile")), rep = phone(fd.get("reply")), name = fd.get("name").trim(), er = t => { const x = $("#lerr"); x.hidden = false; x.textContent = t; };
+    if (!name) return er("Enter the person’s name."); if (!phoneOk(m)) return er("Enter a valid mobile number."); if (rep && !phoneOk(rep)) return er("Enter a valid WhatsApp number for replies.");
+    const b = $("#lform .pri"); b.disabled = true;
+    try { const l = await db.insert("view_links", { name, mobile: m, reply_mobile: rep, lang: fd.get("lang"), show_mobile: !!fd.get("show"), token: newToken() }); await refresh(); linkSend(l.id); } catch (x) { fail(x); b.disabled = false; }
+  };
+}
+function linkSend(id) {
+  const l = S.view_links.find(x => x.id === id); if (!l || linkState(l) !== "Active") return toast("This link is no longer active.");
+  openDlg(`${head("Send link")}<div class="db"><div><b>${esc(l.name)}</b> ${esc(showPhone(l.mobile))}</div><label class="f">Message (you can edit it)<textarea id="ltext" rows="15" lang="${l.lang}">${esc(viewMsg(l))}</textarea></label><a class="btn" href="${esc(viewUrl(l))}" target="_blank" rel="noopener">See what they will see</a></div><div class="df"><button class="btn" data-act="links">All links</button><button class="btn wa" data-act="linkGo" data-m="${l.mobile}">Open WhatsApp</button></div>`);
+}
+/* The page an elder sees. It has no sign-in, and the server sends only the fields shown here. */
+const VT = {
+  gu: { title: "મહેમાનોની યાદી", hello: "આદરણીય", check: "કોઈ સ્વજનનું નામ રહી ગયું હોય તો કૃપા કરીને જણાવશો.", till: "આ લિંક ચાલશે", untill: "સુધી", find: "નામ શોધો", all: "બધા પ્રસંગ", guests: "નામ", people: "વ્યક્તિ", none: "હજી કોઈ પ્રસંગ નક્કી નથી", empty: "આ નામ યાદીમાં મળ્યું નથી.", tell: "રહી ગયેલું નામ WhatsApp પર જણાવો", other: "અન્ય", msg: "નમસ્તે, મહેમાનોની યાદી જોઈ. આ નામ ઉમેરવા વિનંતી:\n\n", bad: "આ લિંક હવે ચાલુ નથી.", bad2: "લિંકની મુદત પૂરી થઈ છે અથવા તે બંધ કરવામાં આવી છે. નવી લિંક માટે, લિંક મોકલનારનો સંપર્ક કરશો.", net: "યાદી ખૂલી શકી નથી. ઇન્ટરનેટ તપાસી ફરી પ્રયત્ન કરશો.", retry: "ફરી ખોલો", fam: "કુલ" },
+  en: { title: "Guest list", hello: "Respected", check: "if anyone has been missed, kindly let us know.", till: "This link works until", untill: "", find: "Search for a name", all: "All functions", guests: "names", people: "people", none: "No function decided yet", empty: "This name is not in the list.", tell: "Tell us a missing name on WhatsApp", other: "Other", msg: "Hello, I have looked at the guest list. Please add these names:\n\n", bad: "This link is no longer active.", bad2: "It has expired or has been stopped. Please ask the person who sent it for a new link.", net: "The list could not be opened. Check your internet connection and try again.", retry: "Try again", fam: "Total" }
+};
+const CAT_GU = { family: "પરિવાર", kutumb: "કુટુંબ", relative: "સગાં-સંબંધી", relatives: "સગાં-સંબંધી", "maternal relatives": "મોસાળ પક્ષ", "in-laws": "સાસરી પક્ષ", friends: "મિત્રો", business: "વ્યવસાય", "business / work": "વ્યવસાય", neighbours: "પડોશી", samaj: "સમાજ", community: "સમાજ", swadhayee: "સ્વાધ્યાયી", "office staff": "ઑફિસ સ્ટાફ", other: "અન્ય" };
+async function openView(cfg, token) {
+  document.body.dataset.tab = "view"; $("#login").hidden = true; $("#nav").hidden = true; $("#main").hidden = false; $("#title").textContent = COUPLE; document.title = COUPLE; $("#who").innerHTML = "";
+  let lang = /^gu/i.test(navigator.language) ? "gu" : "en", D;
+  const plainPage = (h, p, again) => { $("#main").innerHTML = `<section class="panel" style="text-align:center"><h2>${h}</h2><p>${p}</p>${again ? `<button class="btn pri" onclick="location.reload()">${VT[lang].retry}</button>` : ""}</section>`; };
+  $("#main").innerHTML = `<section class="panel" role="status">…</section>`;
+  try {
+    const r = await fetch(cfg.url.replace(/\/$/, "") + "/rest/v1/rpc/view_guest_list", { method: "POST", headers: { apikey: cfg.key, "Content-Type": "application/json" }, body: JSON.stringify({ p_token: token }), cache: "no-store" });
+    if (!r.ok) throw new Error(await r.text()); const body = await r.text(); D = body ? JSON.parse(body) : null;
+  } catch (e) { console.error(e); return plainPage(VT.gu.net, VT.en.net, true); }
+  if (!D) return plainPage(`${VT.gu.bad}<br>${VT.en.bad}`, `${VT.gu.bad2}<br><br>${VT.en.bad2}`);
+  lang = D.lang; S.functions = D.functions; let q = "", fn = "";
+  const nm = g => lang === "gu" ? g.name_gu || g.name : g.name, fname = f => lang === "gu" ? fnGu(f) : f.name, num = n => lang === "gu" ? guNum(n) : n;
+  const list = () => {
+    const T = VT[lang], k = q.trim().toLowerCase(), L = D.guests.filter(g => (!fn || g.invites[fn]) && (!k || (g.name + " " + g.name_gu).toLowerCase().includes(k))), C = new Map();
+    for (const g of L) { const raw = g.category.trim(), c = lang === "gu" ? CAT_GU[raw.toLowerCase()] || raw || T.other : raw || T.other; if (!C.has(c)) C.set(c, []); C.get(c).push(g); }
+    $("#vcount").textContent = `${num(L.length)} ${T.guests}` + (fn ? ` · ${num(L.reduce((a, g) => a + g.invites[fn], 0))} ${T.people}` : "");
+    $("#vlist").innerHTML = [...C].sort((a, b) => b[1].length - a[1].length).map(([c, l]) => `<details class="vg" open><summary>${esc(c)} <span>${num(l.length)}</span></summary><ol>${l.sort((a, b) => nm(a).localeCompare(nm(b))).map(g => `<li><b>${esc(nm(g))}</b>${lang === "gu" && g.name_gu ? ` <span class="meta">${esc(g.name)}</span>` : ""}<div class="meta">${esc([g.relation, g.place, g.family ? `${T.fam} ${num(g.family)}` : "", g.mobile ? showPhone(g.mobile) : ""].filter(Boolean).join(" · "))}</div><div class="pills">${D.functions.filter(f => g.invites[f.id]).map(f => `<span class="pill" style="${fnColor(f.id)}">${esc(fname(f))} ${num(g.invites[f.id])}</span>`).join("") || `<span class="meta">${T.none}</span>`}</div></li>`).join("")}</ol></details>`).join("") || `<div class="panel">${T.empty}</div>`;
+  };
+  const page = () => {
+    const T = VT[lang], who = bareName(D.name); document.documentElement.lang = lang;
+    $("#who").innerHTML = `<button id="vlang">${lang === "gu" ? "English" : "ગુજરાતી"}</button>`;
+    $("#main").innerHTML = `<section class="panel"><h2>${T.title}</h2><p style="margin:0">${T.hello} ${esc(lang === "gu" ? guessGu(who) || who : who)}, ${T.check}</p><p class="meta" style="margin:6px 0 0">${T.till} ${esc(new Date(D.expires_at).toLocaleString(lang === "gu" ? "gu-IN" : "en-IN", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }))} ${T.untill}</p></section>
+      <div class="vbar"><input id="vq" type="search" placeholder="${T.find}" aria-label="${T.find}" value="${esc(q)}"><select id="vf" aria-label="${T.all}"><option value="">${T.all}</option>${D.functions.map(f => `<option value="${f.id}" ${fn === f.id ? "selected" : ""}>${esc(fname(f))}</option>`).join("")}</select></div><p id="vcount" class="meta" role="status"></p><div id="vlist"></div>
+      ${D.reply_mobile ? `<a class="btn wa vtell" target="_blank" rel="noopener" href="${esc(waLink(D.reply_mobile, T.msg))}">${T.tell}</a>` : ""}`;
+    $("#vq").oninput = e => { q = e.target.value; list(); }; $("#vf").onchange = e => { fn = e.target.value; list(); }; $("#vlang").onclick = () => { lang = lang === "gu" ? "en" : "gu"; page(); }; list();
+  };
+  page();
+  const left = new Date(D.expires_at) - Date.now(); if (left < 864e5) setTimeout(() => location.reload(), Math.max(1000, left + 1000));
 }
 
 /* ------------------------------ Function + card forms ------------------------------ */
@@ -1519,6 +1592,8 @@ async function importUndo() {
 /* ------------------------------ Actions ------------------------------ */
 const A = {
   tab(b) { if (V.drill) { closeDrill(false); history.replaceState(null, ""); } V.tab = b.dataset.v; render(); scrollTo(0, 0); },
+  links() { linksView(); }, linkSend(b) { linkSend(b.dataset.id); }, linkGo(b) { window.open(waLink(b.dataset.m, $("#ltext").value), "_blank", "noopener"); },
+  async linkStop(b) { const l = S.view_links.find(x => x.id === b.dataset.id); if (await ask(`Stop the link shared with ${l.name}? It will stop working immediately.`, "Stop link")) { await db.update("view_links", l.id, { revoked_at: new Date().toISOString() }); await refresh(); linksView(); toast("Link stopped"); } },
   drill(b) { openDrill(JSON.parse(b.dataset.d)); }, drillBack() { history.back(); },
   fn(b) { if (V.tab === "summary") return openDrill({ fn: b.dataset.id }); V.fn = V.fn === b.dataset.id ? "" : b.dataset.id; V.tab = "guests"; render(); },
   add() { guestForm(); }, imp() { importPick(); }, impGo() { return importRun(); }, impBack() { importMap(); }, impCheck() { importCheck(); },
@@ -1614,10 +1689,12 @@ async function enter(user) {
 }
 function loginErr(m) { $("#login").hidden = false; const x = $("#loginErr"); x.hidden = !m; x.textContent = m || ""; }
 (async () => {
-  const cfg = window.GUEST_CONFIG || {};
+  const cfg = window.GUEST_CONFIG || {}, vt = location.hash.match(/^#view=([0-9a-f]{48})$/)?.[1];
+  addEventListener("hashchange", () => { if (/^#view=/.test(location.hash)) location.reload(); });
   if (!cfg.url || !cfg.key) { DEMO = true; $("#demo").hidden = false; db = demoStore(); await db.seed(); return enter({ id: "u1" }); }
   let role = ""; try { role = JSON.parse(atob(cfg.key.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).role; } catch { }
   if (cfg.key.startsWith("sb_secret_") || role === "service_role") return loginErr("config.js contains a SECRET key. Remove it immediately, replace that key in Supabase, and use the publishable key instead.");
+  if (vt || /^#view=/.test(location.hash)) return openView(cfg, vt || "");
   try {
     await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"; s.integrity = "sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p"; s.crossOrigin = "anonymous"; s.onload = ok; s.onerror = () => no(new Error("Unable to connect. Check your internet connection and reload the page.")); document.head.append(s); });
     db = supaStore(cfg);

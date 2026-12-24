@@ -174,11 +174,17 @@ body[data-tab=view]{padding-bottom:calc(96px + env(safe-area-inset-bottom));font
 .vg{background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:12px;overflow:hidden}.vg summary{font:400 21px/1.2 "Rozha One","Mukta Vaani",Georgia,serif;color:var(--kanku);padding:13px 16px;cursor:pointer;background:#FFF1D2}.vg summary span{font:600 16px "Mukta Vaani",system-ui,sans-serif;color:var(--mute)}
 .vg ol{margin:0;padding:0 16px 4px 46px}.vg li{padding:11px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.vg li:first-child{border-top:0}.vg li b{font-weight:600}.vg .pill{font-size:15px}
 .vtell{position:fixed;left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));max-width:560px;margin:auto;min-height:54px;font-size:17px;z-index:4;box-shadow:0 5px 16px #33141c40}
+#robar{background:var(--haldi);color:#33141c;font-size:14.5px;padding:calc(8px + env(safe-area-inset-top)) 0 8px}body.ro header{padding-top:44px!important}body.ro header::before{top:0!important}
+body.ro .btn[data-act]:not([data-act=tab]):not([data-act=fn]):not([data-act=open]):not([data-act=close]):not([data-act=drill]):not([data-act=drillBack]):not([data-act=more]):not([data-act=openV]):not([data-act=openR]):not([data-act=tview]):not([data-act=tfil]):not([data-act=statusT]){display:none!important}
+body.ro :is(.gsel,#gall,[data-tsel],#qform,#rqf,#setForm,#budForm,.fab,.wab,.df,#dlg .share,.panel:has([data-act=names])){display:none!important}
+body.ro :is([data-act=editT],[data-act=editE],[data-act=statusT]){pointer-events:none}body.ro .tk{padding-left:4px}body.ro #cnt .meta{display:none}body.ro :is(input,select,textarea):disabled{opacity:1;color:var(--ink);background:#FBF5EA;-webkit-text-fill-color:var(--ink)}
+[data-k][hidden]{display:none!important}
 </style>
 </head>
 <body data-tab="login">
 <div class="demo" id="demo" hidden><div class="wrap"><b>Demo mode:</b> This is sample data and will be lost when you close the page. Connect Supabase before adding real guests.</div></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="nd" viewBox="0 0 200 200"><g fill="#E08A00"><path transform="rotate(9 100 100)" d="M100 42C88 26.7 91 11 100 8C109 11 112 26.7 100 42Z"/><path transform="rotate(27 100 100)" d="M100 42C88 26.7 91 11 100 8C109 11 112 26.7 100 42Z"/><path transform="rotate(45 100 100)" d="M100 42C88 26.7 91 11 100 8C109 11 112 26.7 100 42Z"/><path transform="rotate(63 100 100)" d="M100 42C88 26.7 91 11 100 8C109 11 112 26.7 100 42Z"/><path transform="rotate(81 100 100)" d="M100 42C88 26.7 91 11 100 8C109 11 112 26.7 100 42Z"/><path transform="rotate(99 100 100)" d="M100 42C88 26.7 91 11 100 8C109 11 112 26.7 100 42Z"/><path transform="rotate(117 100 100)" d="M100 42C88 26.7 91 11 100 8C109 11 112 26.7 100 42Z"/><path transform="rotate(135 100 100)" d="M100 42C88 26.7 91 11 100 8C109 11 112 26.7 100 42Z"/><path transform="rotate(153 100 100)" d="M100 42C88 26.7 91 11 100 8C109 11 112 26.7 100 42Z"/><path transform="rotate(171 100 100)" d="M100 42C88 26.7 91 11 100 8C109 11 112 26.7 100 42Z"/><path transform="rotate(189 100 100)" d="M100 42C88 26.7 91 11 100 8C109 11 112 26.7 100 42Z"/><path transform="rotate(207 100 100)" d="M100 42C88 26.7 91 11 100 8C109 11 112 26.7 100 42Z"/><path transform="rotate(225 100 100)" d="M100 42C88 26.7 91 11 100 8C109 11 112 26.7 100 42Z"/><path transform="rotate(243 100 100)" d="M100 42C88 26.7 91 11 100 8C109 11 112 26.7 100 42Z"/><path transform="rotate(261 100 100)" d="M100 42C88 26.7 91 11 100 8C109 11 112 26.7 100 42Z"/><path transform="rotate(279 100 100)" d="M100 42C88 26.7 91 11 100 8C109 11 112 26.7 100 42Z"/><path transform="rotate(297 100 100)" d="M100 42C88 26.7 91 11 100 8C109 11 112 26.7 100 42Z"/><path transform="rotate(315 100 100)" d="M100 42C88 26.7 91 11 100 8C109 11 112 26.7 100 42Z"/><path transform="rotate(333 100 100)" d="M100 42C88 26.7 91 11 100 8C109 11 112 26.7 100 42Z"/><path transform="rotate(351 100 100)" d="M100 42C88 26.7 91 11 100 8C109 11 112 26.7 100 42Z"/></g><g fill="#FFC445"><path transform="rotate(0 100 100)" d="M100 42C90 29.85 92.5 18 100 15C107.5 18 110 29.85 100 42Z"/><path transform="rotate(18 100 100)" d="M100 42C90 29.85 92.5 18 100 15C107.5 18 110 29.85 100 42Z"/><path transform="rotate(36 100 100)" d="M100 42C90 29.85 92.5 18 100 15C107.5 18 110 29.85 100 42Z"/><path transform="rotate(54 100 100)" d="M100 42C90 29.85 92.5 18 100 15C107.5 18 110 29.85 100 42Z"/><path transform="rotate(72 100 100)" d="M100 42C90 29.85 92.5 18 100 15C107.5 18 110 29.85 100 42Z"/><path transform="rotate(90 100 100)" d="M100 42C90 29.85 92.5 18 100 15C107.5 18 110 29.85 100 42Z"/><path transform="rotate(108 100 100)" d="M100 42C90 29.85 92.5 18 100 15C107.5 18 110 29.85 100 42Z"/><path transform="rotate(126 100 100)" d="M100 42C90 29.85 92.5 18 100 15C107.5 18 110 29.85 100 42Z"/><path transform="rotate(144 100 100)" d="M100 42C90 29.85 92.5 18 100 15C107.5 18 110 29.85 100 42Z"/><path transform="rotate(162 100 100)" d="M100 42C90 29.85 92.5 18 100 15C107.5 18 110 29.85 100 42Z"/><path transform="rotate(180 100 100)" d="M100 42C90 29.85 92.5 18 100 15C107.5 18 110 29.85 100 42Z"/><path transform="rotate(198 100 100)" d="M100 42C90 29.85 92.5 18 100 15C107.5 18 110 29.85 100 42Z"/><path transform="rotate(216 100 100)" d="M100 42C90 29.85 92.5 18 100 15C107.5 18 110 29.85 100 42Z"/><path transform="rotate(234 100 100)" d="M100 42C90 29.85 92.5 18 100 15C107.5 18 110 29.85 100 42Z"/><path transform="rotate(252 100 100)" d="M100 42C90 29.85 92.5 18 100 15C107.5 18 110 29.85 100 42Z"/><path transform="rotate(270 100 100)" d="M100 42C90 29.85 92.5 18 100 15C107.5 18 110 29.85 100 42Z"/><path transform="rotate(288 100 100)" d="M100 42C90 29.85 92.5 18 100 15C107.5 18 110 29.85 100 42Z"/><path transform="rotate(306 100 100)" d="M100 42C90 29.85 92.5 18 100 15C107.5 18 110 29.85 100 42Z"/><path transform="rotate(324 100 100)" d="M100 42C90 29.85 92.5 18 100 15C107.5 18 110 29.85 100 42Z"/><path transform="rotate(342 100 100)" d="M100 42C90 29.85 92.5 18 100 15C107.5 18 110 29.85 100 42Z"/></g><circle cx="100" cy="100" r="66" fill="#FFF8EC"/><circle cx="100" cy="100" r="60.5" fill="none" stroke="#C98A1B" stroke-width="1.6"/><g fill="#C98A1B"><circle transform="rotate(0 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(10 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(20 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(30 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(40 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(50 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(60 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(70 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(80 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(90 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(100 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(110 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(120 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(130 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(140 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(150 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(160 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(170 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(180 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(190 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(200 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(210 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(220 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(230 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(240 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(250 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(260 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(270 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(280 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(290 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(300 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(310 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(320 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(330 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(340 100 100)" cx="100" cy="36.8" r="1.1"/><circle transform="rotate(350 100 100)" cx="100" cy="36.8" r="1.1"/></g><path fill="#7B1230" d="M54.6 119.7H60.8V121.2H48.5V119.7H53.1V82.9Q50.6 79.5 48.5 79.5V78H62.9L84.6 103.7V79.5H78.4V78H91.5V79.5H86.1V122H84.6L54.6 84.9ZM128.8 122H109.2V120.4H113.1V79.6H109.2V78H128.8Q134.7 78 139.3 79.9Q144 81.8 146.9 85Q152.8 91.5 152.8 99.8Q152.8 110.9 146.9 116.5Q141 122 128.8 122ZM124.9 120.4Q133.4 120.4 137.2 115.8Q140.9 111.2 140.9 100.8Q140.9 90.4 136.9 85Q132.8 79.6 124.9 79.6Z"/><path fill="#C2700A" stroke="#FFF8EC" stroke-width="5" paint-order="stroke" d="M116.6 104.9V105.4Q116.6 107.7 115.4 109.8Q114.9 110.8 114.1 111.4Q113.4 112.1 112.2 112.5Q111 113 109.5 113Q105.6 113 102.2 110.5Q101.1 111.9 99.5 112.4Q97.8 113 95.6 113Q93.3 113 91.7 112.2Q90 111.5 89.1 110.4Q88.1 109.3 87.7 107.9Q87.3 106.5 87.5 105.1Q87.7 103.8 88.5 102.5Q89.3 101.3 90.8 100.4Q92.3 99.6 94.5 99.5Q94.3 98.5 94.3 97.7Q94.3 94.8 96.4 92.9Q98.5 91 101.9 91Q105.3 91 107 92.5Q108.6 94.1 108.6 96.1Q108.6 98.1 107.1 99.5Q105.5 100.9 102.8 100.9L102.6 100.3Q103.5 100 104.1 98.6Q104.6 97.3 104.6 95.6Q104.6 91.7 101.8 91.7Q100.6 91.7 99.9 92.7Q99.1 93.6 99.1 95.2Q99.1 96.9 100.1 99.4Q101.3 102.4 104.1 105.2Q105.4 102.1 107.7 101Q110 99.9 112.4 100.7Q113.7 101.1 114.4 102.3Q115 103.4 114.5 104.6Q114 105.9 113 106.3Q112 106.7 111.1 106.3Q110.1 105.9 109.7 105.2Q109.4 104.6 109.4 104Q109.4 102.4 108.7 102.1Q107.8 101.8 106.7 102.8Q105.6 103.8 104.8 105.9Q108 108.9 111.1 108.9Q112.3 108.9 113.3 108.5Q114.2 108.1 114.7 107.5Q115.7 106.2 115.8 105.4L115.9 104.9ZM93.2 106.9Q93.9 108.4 95.4 109.6Q96.9 110.9 98.6 111.1Q100.2 111.4 101.5 109.9Q100 108.8 98.6 107.1Q95.5 103.7 94.6 100.1Q93.2 101 92.8 102.8Q92.3 104.7 93.2 106.9Z"/></symbol></svg>
+<div id="robar" hidden></div>
 <header><div class="wrap"><div class="top"><div class="brand"><svg class="mark" role="img" aria-label="N and D monogram"><use href="#nd"/></svg><h1 id="title">Nachiket &amp; Darshini</h1></div><div class="who" id="who"></div></div>
 <div class="hero"><div><p class="nm">Nachiket <i>&amp;</i><br>Darshini</p><p id="days">Wedding guest list</p></div><div class="frame"><img src="couple.jpg" alt="Nachiket and Darshini" width="1280" height="854"></div></div></div></header>
 <div id="login" hidden><div class="lphoto"><img src="couple.jpg" alt="Nachiket and Darshini" width="1280" height="854"></div><div class="lbody"><svg class="badge" aria-hidden="true"><use href="#nd"/></svg><h1 class="nm">Nachiket <i>&amp;</i> Darshini</h1><p class="sub">Wedding guest list</p><form class="panel">
@@ -334,7 +340,7 @@ function demoStore() {
       if (t === "guests") chk(r);
       if (t === "guests") Object.assign(r, { created_by: user, created_at: now(), updated_by: user, updated_at: now() + ++n, sent_at: r.sent_at ?? null, sent_by: r.sent_at ? user : null, sent_functions: r.sent_at ? Object.keys(r.invites) : null, deleted_at: null, rsvp: r.rsvp ?? false, hotel: r.hotel ?? "", serial_no: r.serial_no ?? Math.max(0, ...D.guests.map(x => x.serial_no)) + 1 });
       if (t === "tasks") Object.assign(r, { serial_no: Math.max(0, ...D.tasks.map(x => x.serial_no)) + 1, status: r.status || "no", priority: "normal", note: r.note || "", event_id: r.event_id || null });
-      if (t === "view_links") Object.assign(r, { expires_at: new Date(Date.now() + 7 * 864e5).toISOString(), revoked_at: null, open_count: 0, last_opened_at: null });
+      if (t === "view_links") Object.assign(r, { expires_at: new Date(Date.now() + 7 * 864e5).toISOString(), revoked_at: null, tries: 0, open_count: 0, last_opened_at: null });
       if (t === "vendors" || t === "expenses" || t === "tasks" || t === "events" || t === "view_links") Object.assign(r, { created_by: user, created_at: now(), updated_by: user, updated_at: now() + ++n, deleted_at: null });
       D[t].push(r); put("insert", t, r); return structuredClone(r);
     },
@@ -391,7 +397,7 @@ function fail(e) {
   if (e?.conflict) { toast("Someone else has just updated this entry. The latest details are now loaded. Please try again."); return refresh(); }
   const dm = dupMsg(e); if (dm) return toast(dm);
   if (/JWT|session/i.test(e?.message || "")) { toast("Your session has expired. Please sign in again."); return; }
-  if (/serial_no|relation|family|rsvp|hotel|sent_functions|name_gu|venue_gu|map_url|title|lang|templates|host_|budget|vendors|expenses|tasks|event_id|events|delete_reason/.test(e?.message || "") && /column|schema/.test(e.message)) { toast("Database update required. Run supabase-update-9.sql in Supabase first."); return; }
+  if (/serial_no|relation|family|rsvp|hotel|sent_functions|name_gu|venue_gu|map_url|title|lang|templates|host_|budget|vendors|expenses|tasks|event_id|events|delete_reason/.test(e?.message || "") && /column|schema/.test(e.message)) { toast("Database update required. Run supabase-update-10.sql in Supabase first."); return; }
   toast(navigator.onLine === false ? "You are offline. Changes were not saved." : "Something went wrong: " + (e?.message || "unknown error"));
 }
 function ask(msg, okText, danger) {
@@ -413,7 +419,7 @@ async function softRefresh() {
 }
 let rt; const refreshSoon = () => { clearTimeout(rt); rt = setTimeout(() => S.me && softRefresh().catch(console.error), 600); };
 const opts = (arr, sel, first) => `<option value="">${esc(first)}</option>` + arr.map(a => { const [v, t] = Array.isArray(a) ? a : [a, a]; return `<option value="${esc(v)}" ${v === sel ? "selected" : ""}>${esc(t)}</option>`; }).join("");
-function openDlg(html) { const d = $("#dlg"); d.onchange = null; d.innerHTML = html; if (!d.open) d.showModal(); d.scrollTop = 0; return d; }
+function openDlg(html) { const d = $("#dlg"); d.onchange = null; d.innerHTML = html; if (RO) $$("input,select,textarea", d).forEach(x => x.disabled = true); if (!d.open) d.showModal(); d.scrollTop = 0; return d; }
 const head = t => `<div class="dh"><h2>${esc(t)}</h2><button type="button" class="btn txt" data-act="close">Close</button></div>`;
 
 function stats(f, list = live()) {
@@ -470,7 +476,7 @@ function render() {
   const y = scrollY, tabKey = V.drill ? "list" : V.tab, same = document.body.dataset.tab === tabKey;
   document.title = appTitle() + " | Guest List"; document.body.dataset.tab = tabKey;
   $("#title").textContent = appTitle(); $("#days").textContent = countdown();
-  $("#who").innerHTML = DEMO ? `<label><select id="demoUser" aria-label="Demo user">${S.members.map(m => `<option value="${m.user_id}" ${m.user_id === S.me.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>`
+  $("#who").innerHTML = RO ? `<span>${esc(RO.name)}</span>` : DEMO ? `<label><select id="demoUser" aria-label="Demo user">${S.members.map(m => `<option value="${m.user_id}" ${m.user_id === S.me.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>`
     : `<span>${esc(memberName(S.me.id))}</span><button data-act="logout">Sign out</button>`;
   $$("#nav button").forEach(b => b.dataset.v === (V.drill ? V.back?.tab : V.tab) ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   badge();
@@ -489,7 +495,7 @@ function vGuests() {
     <select id="fst" aria-label="Status">${opts([["noreply", "RSVP not confirmed"], ["rsvp", "RSVP confirmed"], ["hotel", "Hotel required"], ["unsent", "Invitation not sent"], ["sent", "Invitation sent"], ["dup", "Possible duplicates"], ["nocard", "No uploaded card"], ["nomobile", "No mobile number"], ["nofn", "No function"], ...(V.drill ? [] : [["deleted", "Deleted"]])], V.status, "All statuses")}</select>
     <select id="fsort" aria-label="Sort by"><option value="serial">Sort: Serial no.</option><option value="name" ${V.sort === "name" ? "selected" : ""}>Sort: Name</option></select>
   </div>
-  <div class="row meta" style="margin-bottom:6px"><span id="cnt" class="grow"></span>${V.drill ? `<button class="btn" data-act="csv">Download this list</button>` : `<button class="btn txt" data-act="imp">Import Excel</button><button class="btn txt" data-act="csv">Download</button><button class="btn txt" data-act="links">Share for checking</button>`}</div>
+  <div class="row meta" style="margin-bottom:6px"><span id="cnt" class="grow"></span>${V.drill ? `<button class="btn" data-act="csv">Download this list</button>` : `<button class="btn txt" data-act="imp">Import Excel</button><button class="btn txt" data-act="csv">Download</button><button class="btn txt" data-act="links">Share view only</button>`}</div>
   <ul class="list" id="list"></ul>${V.drill ? "" : `<button class="btn pri fab" data-act="add">+ Add guest</button>`}`;
   drawList();
 }
@@ -924,7 +930,7 @@ function totals() {
   return { cost: sum("cost") + other, paid: sum("paid") + other, bal: sum("bal"), other, budget: +S.settings.budget || 0 };
 }
 function vMoney() {
-  if (S.needUpdate) { $("#main").innerHTML = `<section class="panel"><h2>Expenses</h2><div class="note">Database update required. Run supabase-update-9.sql in Supabase, then reload this page.</div></section>`; return; }
+  if (S.needUpdate) { $("#main").innerHTML = `<section class="panel"><h2>Expenses</h2><div class="note">Database update required. Run supabase-update-10.sql in Supabase, then reload this page.</div></section>`; return; }
   const t = totals(), L = liveV().sort((a, b) => (a.service || "").localeCompare(b.service || "") || a.name.localeCompare(b.name)), O = liveE().filter(e => !e.vendor_id).sort((a, b) => (b.paid_on || "").localeCompare(a.paid_on || ""));
   const up = L.map(v => ({ v, d: due(v) })).filter(x => x.d.bal && x.v.due_date).sort((a, b) => a.v.due_date.localeCompare(b.v.due_date)), cat = new Map();
   for (const v of L) cat.set(v.service || "Other", (cat.get(v.service || "Other") || 0) + due(v).cost); for (const e of O) cat.set(e.category || "Other", (cat.get(e.category || "Other") || 0) + +e.amount);
@@ -1001,7 +1007,7 @@ function badge() {
   b.innerHTML = `Tasks${n ? ` <span class="bdg" aria-label="${n} overdue">${n}</span>` : ""}`;
 }
 function vTasks() {
-  if (S.needTasks) { $("#main").innerHTML = `<section class="panel"><h2>Tasks</h2><div class="note">Database update required. Run supabase-update-9.sql in Supabase, then reload this page.</div></section>`; return; }
+  if (S.needTasks) { $("#main").innerHTML = `<section class="panel"><h2>Tasks</h2><div class="note">Database update required. Run supabase-update-10.sql in Supabase, then reload this page.</div></section>`; return; }
   $("#main").innerHTML = `<div id="ttop"></div><div class="seg" role="group" aria-label="View" style="margin-bottom:14px"><button data-act="tview" data-v="list" aria-pressed="${V.tview === "list"}">Tasks</button><button data-act="tview" data-v="plan" aria-pressed="${V.tview === "plan"}">Schedule</button></div>${V.tview === "plan" ? `<div id="plan"></div>` : `
   <form class="panel" id="qform"><label class="f" for="qt">Add tasks quickly<span class="meta" style="display:block;font-weight:400">Write one task on each line. Add the person and deadline now or later.</span></label><textarea id="qt" rows="2" placeholder="Confirm the caterer&#10;Book the priest"></textarea>
     <div class="two" style="margin-top:8px"><label class="f">Responsible person<input id="qp" list="tp" autocomplete="off"></label><label class="f">Deadline<input id="qd" type="date"></label></div>
@@ -1249,27 +1255,30 @@ function planShare(lang = S.settings.lang || "gu") {
 
 /* ------------------------------ View-only links for family elders ------------------------------ */
 const newToken = () => [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16).padStart(2, "0")).join("");
-const viewUrl = l => location.href.split("#")[0].split("?")[0] + "#view=" + l.token;
-const linkState = l => l.revoked_at ? "Stopped" : new Date(l.expires_at) <= new Date() ? "Expired" : "Active";
+const viewUrl = l => location.href.split("#")[0].split("?")[0] + (l.kind === "full" ? "#full=" : "#view=") + l.token;
+const linkState = l => l.revoked_at ? "Stopped" : l.tries >= 5 ? "Locked" : new Date(l.expires_at) <= new Date() ? "Expired" : "Active";
 function viewMsg(l) {
   const gu = l.lang === "gu", host = gu ? S.settings.host_gu : S.settings.host_en, iso = new Date(l.expires_at), day = `${iso.getFullYear()}-${String(iso.getMonth() + 1).padStart(2, "0")}-${String(iso.getDate()).padStart(2, "0")}`, till = fnParts({ name: "", event_date: day }, l.lang).date.replace(/^તા\. /, "");
+  if (l.kind === "full") return gu ? `🌸 *લગ્નની તૈયારી* 🌸\n\nસ્નેહી ${guessGu(bareName(l.name)) || bareName(l.name)},\n\nનચિકેત અને દર્શિનીના લગ્નની તૈયારીની સંપૂર્ણ વિગતો આપ આ લિંક પર જોઈ શકશો:\n\n${viewUrl(l)}\n\nખોલવા માટે આપના મોબાઈલ નંબરના છેલ્લા ૪ અંક લખશો. આ લિંક ફક્ત જોવા માટે છે અને ${till} સુધી જ ચાલશે.\n\nતેમાં અંગત માહિતી હોવાથી, કૃપા કરીને આ લિંક બીજા કોઈને મોકલશો નહીં.${host ? "\n\n" + host : ""}`
+    : `🌸 *Wedding Preparations* 🌸\n\nDear ${nice(bareName(l.name))},\n\nYou can see all the preparations for the wedding of Nachiket and Darshini here:\n\n${viewUrl(l)}\n\nTo open it, enter the last 4 digits of your mobile number. The link is for viewing only and works until ${till}.\n\nAs it contains personal details, please do not forward it to anyone else.${host ? "\n\n" + host : ""}`;
   return gu ? `🌸 *લગ્ન મહેમાન યાદી* 🌸\n\nઆદરણીય ${guessGu(bareName(l.name)) || bareName(l.name)},\nસાદર નમસ્કાર.\n\nચિ. નચિકેત તથા ચિ. દર્શિનીના શુભ પ્રસંગ માટે તૈયાર કરેલી મહેમાનોની યાદી આપને જોવા માટે મોકલીએ છીએ. કોઈ સ્વજનનું નામ રહી ગયું હોય અથવા કોઈ ભૂલ જણાય, તો કૃપા કરીને અમને જણાવશો.\n\n${viewUrl(l)}\n\nઆ લિંક ${till} સુધી જ ચાલશે. યાદીમાં મહેમાનોની અંગત માહિતી હોવાથી, કૃપા કરીને આ લિંક બીજા કોઈને મોકલશો નહીં.${host ? "\n\n" + host : ""}`
     : `🌸 *Wedding Guest List* 🌸\n\nRespected ${nice(bareName(l.name))},\n\nWe are sharing the guest list for the wedding of Nachiket and Darshini for you to look through. If anyone has been missed, or if something is not right, kindly let us know.\n\n${viewUrl(l)}\n\nThis link works only until ${till}. As it contains guests’ personal details, please do not forward it to anyone else.${host ? "\n\n" + host : ""}`;
 }
 function linksView() {
-  if (S.needLinks) return void openDlg(`${head("Share for checking")}<div class="db"><div class="note">Database update required. Run supabase-update-9.sql in Supabase, then reload this page.</div></div>`);
+  if (S.needLinks) return void openDlg(`${head("Share view only")}<div class="db"><div class="note">Database update required. Run supabase-update-10.sql in Supabase, then reload this page.</div></div>`);
   const L = [...S.view_links].sort((a, b) => b.created_at.localeCompare(a.created_at)), mine = L.find(l => l.created_by === S.me.id && l.reply_mobile)?.reply_mobile || "";
-  openDlg(`${head("Share for checking")}<div class="db"><div class="meta">The person can only look at the guest list. They do not sign in, and they cannot add, change, delete or download anything. The link stops working after 7 days.</div>
-    <form id="lform" class="share" novalidate><h3>New link</h3><label class="f">Name<input name="name" autocomplete="off"></label><label class="f">Their mobile no.<input name="mobile" type="tel" autocomplete="off"></label>
-      <label class="f">Your WhatsApp no. for their replies (optional)<input name="reply" type="tel" autocomplete="off" value="${esc(mine.startsWith("91") && mine.length === 12 ? mine.slice(2) : mine && "+" + mine)}"></label>
+  openDlg(`${head("Share view only")}<div class="db"><div class="meta">The person can only look. They do not sign in, and they cannot add, change, delete or download anything. The link stops working after 7 days.</div>
+    <form id="lform" class="share" novalidate><h3>New link</h3><fieldset class="rad"><legend>What can they see?</legend><label class="ck"><input type="radio" name="kind" value="guests" checked><span>Guest list only<br><span class="meta">For elders checking the names</span></span></label><label class="ck"><input type="radio" name="kind" value="full"><span>The whole app<br><span class="meta">Guests with mobile numbers, summary, tasks, schedule, functions and history</span></span></label></fieldset><label class="f">Name<input name="name" autocomplete="off"></label><label class="f">Their mobile no.<input name="mobile" type="tel" autocomplete="off"></label>
+      <label class="f" data-k="guests">Your WhatsApp no. for their replies (optional)<input name="reply" type="tel" autocomplete="off" value="${esc(mine.startsWith("91") && mine.length === 12 ? mine.slice(2) : mine && "+" + mine)}"></label>
       <label class="f">Language<select name="lang"><option value="gu">ગુજરાતી</option><option value="en" ${S.settings.lang === "en" ? "selected" : ""}>English</option></select></label>
-      <label class="ck"><input type="checkbox" name="show"><span>Show guests’ mobile numbers<br><span class="meta">Not needed for checking names</span></span></label><div class="err" id="lerr" role="alert" hidden></div><button class="btn pri">Create link</button></form>
-    ${L.length ? `<div><h3>Links</h3>${L.map(l => { const st = linkState(l), on = st === "Active"; return `<div class="item"><div><b>${esc(l.name)}</b> <span class="st ${on ? "ok" : ""}" style="font-weight:600;color:var(${on ? "--ok" : "--mute"})">${st}</span><div class="meta">${on ? "Until " + esc(fmtAt(l.expires_at)) : "Created " + esc(fmtAt(l.created_at))}<br>${l.open_count ? `Opened ${l.open_count} ${l.open_count === 1 ? "time" : "times"}, last on ${esc(fmtAt(l.last_opened_at))}` : "Not opened yet"}${l.show_mobile ? "<br>Mobile numbers are shown" : ""}<br>Shared by ${esc(memberName(l.created_by))}</div></div>${on ? `<div class="lbt"><button class="btn" data-act="linkSend" data-id="${l.id}">Send</button><button class="btn" data-act="linkStop" data-id="${l.id}">Stop</button></div>` : ""}</div>`; }).join("")}</div>` : ""}</div>`);
+      <label class="ck" data-k="guests"><input type="checkbox" name="show"><span>Show guests’ mobile numbers<br><span class="meta">Not needed for checking names</span></span></label><label class="ck" data-k="full" hidden><input type="checkbox" name="money" checked><span>Show vendors and expenses<br><span class="meta">Clear this tick to keep amounts private</span></span></label><div class="note" data-k="full" hidden>They will need the last 4 digits of their own mobile number to open it. After 5 wrong attempts the link is locked.</div><div class="err" id="lerr" role="alert" hidden></div><button class="btn pri">Create link</button></form>
+    ${L.length ? `<div><h3>Links</h3>${L.map(l => { const st = linkState(l), on = st === "Active"; return `<div class="item"><div><b>${esc(l.name)}</b> <span class="st ${on ? "ok" : ""}" style="font-weight:600;color:var(${on ? "--ok" : "--mute"})">${st}</span><div class="meta">${on ? "Until " + esc(fmtAt(l.expires_at)) : "Created " + esc(fmtAt(l.created_at))}<br>${l.open_count ? `Opened ${l.open_count} ${l.open_count === 1 ? "time" : "times"}, last on ${esc(fmtAt(l.last_opened_at))}` : "Not opened yet"}<br>${l.kind === "full" ? "The whole app" + (l.show_money ? ", with expenses" : ", without expenses") : "Guest list only" + (l.show_mobile ? ", with mobile numbers" : "")}<br>Shared by ${esc(memberName(l.created_by))}</div></div>${on ? `<div class="lbt"><button class="btn" data-act="linkSend" data-id="${l.id}">Send</button><button class="btn" data-act="linkStop" data-id="${l.id}">Stop</button></div>` : ""}</div>`; }).join("")}</div>` : ""}</div>`);
+  $("#lform").onchange = e => { if (e.target.name === "kind") $$("#lform [data-k]").forEach(x => x.hidden = x.dataset.k !== e.target.value); };
   $("#lform").onsubmit = async e => {
-    e.preventDefault(); const fd = new FormData(e.target), m = phone(fd.get("mobile")), rep = phone(fd.get("reply")), name = fd.get("name").trim(), er = t => { const x = $("#lerr"); x.hidden = false; x.textContent = t; };
+    e.preventDefault(); const fd = new FormData(e.target), full = fd.get("kind") === "full", m = phone(fd.get("mobile")), rep = full ? "" : phone(fd.get("reply")), name = fd.get("name").trim(), er = t => { const x = $("#lerr"); x.hidden = false; x.textContent = t; };
     if (!name) return er("Enter the person’s name."); if (!phoneOk(m)) return er("Enter a valid mobile number."); if (rep && !phoneOk(rep)) return er("Enter a valid WhatsApp number for replies.");
     const b = $("#lform .pri"); b.disabled = true;
-    try { const l = await db.insert("view_links", { name, mobile: m, reply_mobile: rep, lang: fd.get("lang"), show_mobile: !!fd.get("show"), token: newToken() }); await refresh(); linkSend(l.id); } catch (x) { fail(x); b.disabled = false; }
+    try { const l = await db.insert("view_links", { name, mobile: m, reply_mobile: rep, lang: fd.get("lang"), show_mobile: !full && !!fd.get("show"), kind: full ? "full" : "guests", show_money: full && !!fd.get("money"), token: newToken() }); await refresh(); linkSend(l.id); } catch (x) { fail(x); b.disabled = false; }
   };
 }
 function linkSend(id) {
@@ -1310,6 +1319,42 @@ async function openView(cfg, token) {
   };
   page();
   const left = new Date(D.expires_at) - Date.now(); if (left < 864e5) setTimeout(() => location.reload(), Math.max(1000, left + 1000));
+}
+
+/* ------------------------------ The whole app, view only ------------------------------ */
+let RO = null;
+const RO_OK = ["tab", "fn", "open", "close", "drill", "drillBack", "more", "openV", "openR", "tview", "tfil"];
+function roStore(cfg, token, pin, first) {
+  let data = first, at = Date.now(); const no = async () => { throw new Error("This link is for viewing only"); };
+  return {
+    async load() { if (Date.now() - at > 6e4) { const r = await fullCall(cfg, token, pin); if (r?.status !== "ok") location.reload(); data = r; at = Date.now(); } return structuredClone(data.data); },
+    async log({ by, entity, limit }) { return data.log.filter(l => (!by || l.user_id === by) && (!entity || l.entity_id === entity)).slice(0, limit); },
+    url: p => `${cfg.url.replace(/\/$/, "")}/storage/v1/object/public/cards/${encodeURIComponent(p)}`, listen() { },
+    insert: no, update: no, remove: no, upload: no, removeFile: no, insertMany: no, insertTasks: no, patchTasks: no, patchMany: no, trashMany: no, async signOut() { }
+  };
+}
+async function fullCall(cfg, token, pin) {
+  const r = await fetch(cfg.url.replace(/\/$/, "") + "/rest/v1/rpc/view_full_app", { method: "POST", headers: { apikey: cfg.key, "Content-Type": "application/json" }, body: JSON.stringify({ p_token: token, p_pin: pin }), cache: "no-store" });
+  if (!r.ok) throw new Error(await r.text()); const t = await r.text(); return t ? JSON.parse(t) : null;
+}
+async function openFull(cfg, token) {
+  document.body.dataset.tab = "view"; $("#main").hidden = false; $("#title").textContent = COUPLE; const mem = "view" + token.slice(0, 12);
+  const gone = () => { $("#main").innerHTML = `<section class="panel" style="text-align:center"><h2>${VT.gu.bad}<br>${VT.en.bad}</h2><p>${VT.gu.bad2}<br><br>${VT.en.bad2}</p></section>`; };
+  const start = (r, pin) => {
+    try { sessionStorage.setItem(mem, pin); } catch { } RO = { until: r.expires_at, name: r.name }; db = roStore(cfg, token, pin, r); S.me = { id: "viewer" };
+    Object.assign(S, r.data); document.body.classList.add("ro"); $("#nav [data-v=money]").hidden = !r.show_money; $("#nav").hidden = false;
+    $("#robar").hidden = false; $("#robar").innerHTML = `<div class="wrap"><b>View only.</b> This link works until ${esc(fmtAt(r.expires_at))}.</div>`; render(); scrollTo(0, 0);
+    setTimeout(() => location.reload(), Math.min(2e9, Math.max(1000, new Date(r.expires_at) - Date.now() + 1000)));
+  };
+  const askPin = msg => {
+    $("#main").innerHTML = `<form class="panel" id="pinf" style="max-width:440px;margin-inline:auto"><h2>${COUPLE.replace("&", "&amp;")}</h2><label class="f">આપના મોબાઈલ નંબરના છેલ્લા ૪ અંક લખો<br><span class="meta">Enter the last 4 digits of your mobile number</span><input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required style="font-size:26px;letter-spacing:.4em;text-align:center"></label>${msg ? `<div class="err" role="alert" style="margin-top:10px">${msg}</div>` : ""}<button class="btn pri" style="width:100%;margin-top:12px">ખોલો / Open</button></form>`;
+    $("#pinf").onsubmit = async e => { e.preventDefault(); const pin = new FormData(e.target).get("pin").trim(); $("#pinf .pri").disabled = true; await go(pin); }; $("#pinf input").focus();
+  };
+  const go = async pin => {
+    try { const r = await fullCall(cfg, token, pin); if (!r) return gone(); if (r.status === "ok") return start(r, pin); askPin(pin ? `અંક બરાબર નથી. ${guNum(r.left)} પ્રયત્ન બાકી.<br>These digits are not correct. ${r.left} ${r.left === 1 ? "attempt" : "attempts"} left.` : ""); }
+    catch (e) { console.error(e); askPin(`${VT.gu.net}<br>${VT.en.net}`); }
+  };
+  let old = ""; try { old = sessionStorage.getItem(mem) || ""; } catch { } if (old) go(old); else askPin("");
 }
 
 /* ------------------------------ Function + card forms ------------------------------ */
@@ -1656,7 +1701,7 @@ const A = {
 function fillCome(b, n) { const i = $(`[data-come="${b.dataset.f}"]`); i.value = n; i.dispatchEvent(new Event("input", { bubbles: true })); }
 function step(b, k) { const i = $("input", b.parentElement); i.value = Math.min(999, Math.max(1, (+i.value || 1) + k)); i.dispatchEvent(new Event("input", { bubbles: true })); }
 document.addEventListener("click", async e => {
-  const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
+  const b = e.target.closest("[data-act]"); if (!b || b.disabled || RO && !RO_OK.includes(b.dataset.act)) return;
   if (GDIRTY && $("#dlg").open && ["close", "edit", "wa", "del"].includes(b.dataset.act)) { if (!await ask("Your update has not been saved. Leave without saving?", "Leave without saving")) return; GDIRTY = false; }
   try { await A[b.dataset.act]?.(b); } catch (x) { fail(x); }
 });
@@ -1690,11 +1735,12 @@ async function enter(user) {
 function loginErr(m) { $("#login").hidden = false; const x = $("#loginErr"); x.hidden = !m; x.textContent = m || ""; }
 (async () => {
   const cfg = window.GUEST_CONFIG || {}, vt = location.hash.match(/^#view=([0-9a-f]{48})$/)?.[1];
-  addEventListener("hashchange", () => { if (/^#view=/.test(location.hash)) location.reload(); });
+  addEventListener("hashchange", () => { if (/^#(view|full)=/.test(location.hash)) location.reload(); });
   if (!cfg.url || !cfg.key) { DEMO = true; $("#demo").hidden = false; db = demoStore(); await db.seed(); return enter({ id: "u1" }); }
   let role = ""; try { role = JSON.parse(atob(cfg.key.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).role; } catch { }
   if (cfg.key.startsWith("sb_secret_") || role === "service_role") return loginErr("config.js contains a SECRET key. Remove it immediately, replace that key in Supabase, and use the publishable key instead.");
   if (vt || /^#view=/.test(location.hash)) return openView(cfg, vt || "");
+  if (/^#full=/.test(location.hash)) return openFull(cfg, location.hash.match(/^#full=([0-9a-f]{48})$/)?.[1] || "");
   try {
     await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"; s.integrity = "sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p"; s.crossOrigin = "anonymous"; s.onload = ok; s.onerror = () => no(new Error("Unable to connect. Check your internet connection and reload the page.")); document.head.append(s); });
     db = supaStore(cfg);

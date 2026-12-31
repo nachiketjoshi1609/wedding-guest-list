@@ -330,7 +330,7 @@ function demoStore() {
   D.settings.host_gu = "જોશી પરિવાર"; D.settings.host_en = "Joshi Family"; D.settings.lang = "gu"; D.settings.budget = 1500000; D.vendors = []; D.expenses = []; D.tasks = []; D.events = []; D.view_links = [];
   D.log = []; D.cards = []; D.guests = [];
   const put = (action, t, r, changes = {}) => D.log.unshift({ id: ++n, at: now(), user_id: user, user_name: memberN(user), action, entity: t, entity_id: String(r.id), label: r.name || r.title || "", changes });
-  const chk = r => { const x = r.mobile && D.guests.find(y => y.id !== r.id && !y.deleted_at && y.mobile === r.mobile); if (x) throw new Error("DUPLICATE_MOBILE: " + x.name); };
+  const chk = r => { const x = r.mobile && !r.shared_mobile && D.guests.find(y => y.id !== r.id && !y.deleted_at && y.mobile === r.mobile); if (x) throw new Error("DUPLICATE_MOBILE: " + x.name); };
   const memberN = id => D.members.find(m => m.user_id === id).name;
   const api = {
     async session() { return { id: user }; }, async signOut() { }, setUser(u) { user = u; },
@@ -397,7 +397,7 @@ function fail(e) {
   if (e?.conflict) { toast("Someone else has just updated this entry. The latest details are now loaded. Please try again."); return refresh(); }
   const dm = dupMsg(e); if (dm) return toast(dm);
   if (/JWT|session/i.test(e?.message || "")) { toast("Your session has expired. Please sign in again."); return; }
-  if (/serial_no|relation|family|rsvp|hotel|sent_functions|name_gu|venue_gu|map_url|title|lang|templates|host_|budget|vendors|expenses|tasks|event_id|events|delete_reason/.test(e?.message || "") && /column|schema/.test(e.message)) { toast("Database update required. Run supabase-update-10.sql in Supabase first."); return; }
+  if (/serial_no|relation|family|rsvp|hotel|sent_functions|name_gu|venue_gu|map_url|title|lang|templates|host_|budget|vendors|expenses|tasks|event_id|events|delete_reason|shared_mobile/.test(e?.message || "") && /column|schema/.test(e.message)) { toast("Database update required. Run supabase-update-11.sql in Supabase first."); return; }
   toast(navigator.onLine === false ? "You are offline. Changes were not saved." : "Something went wrong: " + (e?.message || "unknown error"));
 }
 function ask(msg, okText, danger) {
@@ -545,7 +545,7 @@ const fnName = id => S.functions.find(f => f.id === id)?.name || "Deleted functi
 function describe(l) {
   const out = [];
   for (const [k, [a, b]] of Object.entries(l.changes || {})) {
-    if (k === "deleted_at" || k === "completed_at" || k === "completed_by" || k === "sent_functions" || k === "file_name" || k === "mime") continue;
+    if (k === "deleted_at" || k === "shared_mobile" || k === "completed_at" || k === "completed_by" || k === "sent_functions" || k === "file_name" || k === "mime") continue;
     if (k === "delete_reason") { if (b) out.push("Reason: " + b); continue; }
     if (k === "revoked_at") { out.push("Link stopped"); continue; }
     if (k === "sent_at") out.push(b ? "Marked as sent" : "Marked as not sent");
@@ -608,9 +608,9 @@ function guestForm(id, saved) {
       const n = Math.min(999, Math.max(1, parseInt($(`[data-n="${f.id}"]`, form).value) || 1)), v = $(`[data-a="${f.id}"]`, form).value.trim(), a = v === "" ? (row.rsvp ? n : null) : Math.min(999, Math.max(0, parseInt(v) || 0));
       row.invites[f.id] = a === null ? { n, r: "pending" } : a === 0 ? { n, r: "no" } : { n, r: "yes", a };
     }
-    const dup = findDup({ ...row, id }, live()), key = row.name + "|" + row.mobile;
-    if (dup?.type === "mobile") return show(`Duplicate entry: this mobile number already belongs to ${dup.g.name}${dup.g.serial_no ? " (Sr. no. " + dup.g.serial_no + ")" : ""}, added by ${memberName(dup.g.created_by)}. Edit that entry instead.`);
-    if (dup && accepted !== key && !(g && nameKey(g.name) === nameKey(row.name))) { accepted = key; return show(`Possible duplicate: ${dup.g.name}${dup.g.serial_no ? " (Sr. no. " + dup.g.serial_no + ")" : ""}, ${showPhone(dup.g.mobile) || "no mobile number"}, added by ${memberName(dup.g.created_by)}. Only if this is a different guest, select Save again.`); }
+    let dup = findDup({ ...row, id }, live()); if (dup?.type === "mobile" && g && g.mobile === row.mobile) dup = null; const key = row.name + "|" + row.mobile;
+    if (dup?.type === "mobile") { if (accepted !== key) { accepted = key; return show(`This mobile number already belongs to ${dup.g.name}${dup.g.serial_no ? " (Sr. no. " + dup.g.serial_no + ")" : ""}, added by ${memberName(dup.g.created_by)}. To change that guest, close this form and edit it. Only if this is a separate guest using the same number, select Save again.`); } row.shared_mobile = true; }
+    else if (dup && accepted !== key && !(g && nameKey(g.name) === nameKey(row.name))) { accepted = key; return show(`Possible duplicate: ${dup.g.name}${dup.g.serial_no ? " (Sr. no. " + dup.g.serial_no + ")" : ""}, ${showPhone(dup.g.mobile) || "no mobile number"}, added by ${memberName(dup.g.created_by)}. Only if this is a different guest, select Save again.`); }
     const bs = $$(".df button", form); bs.forEach(b => b.disabled = true);
     try {
       const r = g ? await db.update("guests", id, row, g.updated_at) : await db.insert("guests", row);
@@ -930,7 +930,7 @@ function totals() {
   return { cost: sum("cost") + other, paid: sum("paid") + other, bal: sum("bal"), other, budget: +S.settings.budget || 0 };
 }
 function vMoney() {
-  if (S.needUpdate) { $("#main").innerHTML = `<section class="panel"><h2>Expenses</h2><div class="note">Database update required. Run supabase-update-10.sql in Supabase, then reload this page.</div></section>`; return; }
+  if (S.needUpdate) { $("#main").innerHTML = `<section class="panel"><h2>Expenses</h2><div class="note">Database update required. Run supabase-update-11.sql in Supabase, then reload this page.</div></section>`; return; }
   const t = totals(), L = liveV().sort((a, b) => (a.service || "").localeCompare(b.service || "") || a.name.localeCompare(b.name)), O = liveE().filter(e => !e.vendor_id).sort((a, b) => (b.paid_on || "").localeCompare(a.paid_on || ""));
   const up = L.map(v => ({ v, d: due(v) })).filter(x => x.d.bal && x.v.due_date).sort((a, b) => a.v.due_date.localeCompare(b.v.due_date)), cat = new Map();
   for (const v of L) cat.set(v.service || "Other", (cat.get(v.service || "Other") || 0) + due(v).cost); for (const e of O) cat.set(e.category || "Other", (cat.get(e.category || "Other") || 0) + +e.amount);
@@ -1007,7 +1007,7 @@ function badge() {
   b.innerHTML = `Tasks${n ? ` <span class="bdg" aria-label="${n} overdue">${n}</span>` : ""}`;
 }
 function vTasks() {
-  if (S.needTasks) { $("#main").innerHTML = `<section class="panel"><h2>Tasks</h2><div class="note">Database update required. Run supabase-update-10.sql in Supabase, then reload this page.</div></section>`; return; }
+  if (S.needTasks) { $("#main").innerHTML = `<section class="panel"><h2>Tasks</h2><div class="note">Database update required. Run supabase-update-11.sql in Supabase, then reload this page.</div></section>`; return; }
   $("#main").innerHTML = `<div id="ttop"></div><div class="seg" role="group" aria-label="View" style="margin-bottom:14px"><button data-act="tview" data-v="list" aria-pressed="${V.tview === "list"}">Tasks</button><button data-act="tview" data-v="plan" aria-pressed="${V.tview === "plan"}">Schedule</button></div>${V.tview === "plan" ? `<div id="plan"></div>` : `
   <form class="panel" id="qform"><label class="f" for="qt">Add tasks quickly<span class="meta" style="display:block;font-weight:400">Write one task on each line. Add the person and deadline now or later.</span></label><textarea id="qt" rows="2" placeholder="Confirm the caterer&#10;Book the priest"></textarea>
     <div class="two" style="margin-top:8px"><label class="f">Responsible person<input id="qp" list="tp" autocomplete="off"></label><label class="f">Deadline<input id="qd" type="date"></label></div>
@@ -1265,7 +1265,7 @@ function viewMsg(l) {
     : `🌸 *Wedding Guest List* 🌸\n\nRespected ${nice(bareName(l.name))},\n\nWe are sharing the guest list for the wedding of Nachiket and Darshini for you to look through. If anyone has been missed, or if something is not right, kindly let us know.\n\n${viewUrl(l)}\n\nThis link works only until ${till}. As it contains guests’ personal details, please do not forward it to anyone else.${host ? "\n\n" + host : ""}`;
 }
 function linksView() {
-  if (S.needLinks) return void openDlg(`${head("Share view only")}<div class="db"><div class="note">Database update required. Run supabase-update-10.sql in Supabase, then reload this page.</div></div>`);
+  if (S.needLinks) return void openDlg(`${head("Share view only")}<div class="db"><div class="note">Database update required. Run supabase-update-11.sql in Supabase, then reload this page.</div></div>`);
   const L = [...S.view_links].sort((a, b) => b.created_at.localeCompare(a.created_at)), mine = L.find(l => l.created_by === S.me.id && l.reply_mobile)?.reply_mobile || "";
   openDlg(`${head("Share view only")}<div class="db"><div class="meta">The person can only look. They do not sign in, and they cannot add, change, delete or download anything. The link stops working after 7 days.</div>
     <form id="lform" class="share" novalidate><h3>New link</h3><fieldset class="rad"><legend>What can they see?</legend><label class="ck"><input type="radio" name="kind" value="guests" checked><span>Guest list only<br><span class="meta">For elders checking the names</span></span></label><label class="ck"><input type="radio" name="kind" value="full"><span>The whole app<br><span class="meta">Guests with mobile numbers, summary, tasks, schedule, functions and history</span></span></label></fieldset><label class="f">Name<input name="name" autocomplete="off"></label><label class="f">Their mobile no.<input name="mobile" type="tel" autocomplete="off"></label>
@@ -1527,8 +1527,8 @@ function yesNo(v) {
   return /^(yes|y|✓|✔|done|sent|ok|confirm|require|need|true|[1-9])/.test(t) ? true : null;
 }
 function buildImport() {
-  const M = IMP.map, out = [], warn = [], match = [], block = []; let skipped = 0;
-  const E = live().map(g => ({ g, k: nameKey(g.name) })), byMobile = new Map(live().filter(g => g.mobile).map(g => [g.mobile, g])), inFile = [], fileMobile = new Map(), claimed = new Set();
+  const M = IMP.map, out = [], warn = [], match = []; let skipped = 0;
+  const E = live().map(g => ({ g, k: nameKey(g.name) })), byMobile = live().reduce((M, g) => (g.mobile && M.set(g.mobile, [...(M.get(g.mobile) || []), g]), M), new Map()), inFile = [], fileMobile = new Map(), claimed = new Set();
   const tell = x => `${x.name}, ${showPhone(x.mobile) || "no mobile number"}${x.serial_no ? ", Sr. no. " + x.serial_no : ""}`;
   for (const r of IMP.data) {
     const name = cell(r, M.name).slice(0, 200);
@@ -1557,19 +1557,20 @@ function buildImport() {
     }
     const g = { id: uid(), serial_no: sn > 0 && sn < 1e6 ? sn : null, name, mobile, relation: cell(r, M.relation), family, place: cell(r, M.place), side: "", category: cats().find(c => c.toLowerCase() === cat.toLowerCase()) || cat, rsvp, hotel, name_gu: cell(r, M.name_gu), sent_at: sent ? new Date().toISOString() : null, note: notes.filter(Boolean).join("; "), invites };
     const k = nameKey(name);
-    if (mobile && fileMobile.has(mobile)) { block.push(`${name}, ${showPhone(mobile)}: same number as ${fileMobile.get(mobile)}`); continue; }
-    const byM = mobile && byMobile.get(mobile), exact = k ? E.filter(e => e.k === k) : [], near = exact.length ? exact : k ? E.filter(e => nearName(k, e.k)) : [], twin = !byM && !near.length && k && inFile.find(e => nearName(k, e.k));
-    if (mobile) fileMobile.set(mobile, name); inFile.push({ name, mobile, k });
-    if (byM) {
-      const ok = nearName(k, nameKey(byM.name)) && !claimed.has(byM.id); if (ok) claimed.add(byM.id);
-      match.push({ g, x: byM, sure: ok, noAdd: true, act: ok ? "update" : "skip", why: `${ok ? "Same guest" : "Same mobile number, different name"}: ${tell(byM)}` });
+    const Ms = mobile && byMobile.get(mobile) || [], free = l => l.find(x => !claimed.has(x.id)), own = free(Ms.filter(x => nameKey(x.name) === k)) || free(Ms.filter(x => nearName(k, nameKey(x.name)))) || free(Ms.filter(x => wordsIn(x.name, name) || wordsIn(name, x.name)));
+    const exact = k ? E.filter(e => e.k === k) : [], near = exact.length ? exact : k ? E.filter(e => nearName(k, e.k)) : [], twin = !Ms.length && !near.length && k && inFile.find(e => nearName(k, e.k)), first = mobile && fileMobile.get(mobile);
+    if (mobile && !first) fileMobile.set(mobile, name); inFile.push({ name, mobile, k });
+    if (own) { claimed.add(own.id); match.push({ g, x: own, sure: true, act: "update", why: `Same guest: ${tell(own)}` }); }
+    else if (first) match.push({ g, x: free(exact.map(e => e.g)) || null, sure: false, shared: true, act: "skip", why: `Same mobile number as ${first} in this Excel file` });
+    else if (Ms.length) {
+      const x = free(Ms) || Ms[0]; match.push({ g, x, sure: false, shared: true, act: "skip", why: `Same mobile number, different name: ${tell(x)}` });
     } else if (near.length) {
       const x = near[0].g, clash = !!(x.mobile && mobile), ok = exact.length === 1 && !clash && !claimed.has(x.id); if (ok) claimed.add(x.id);
       match.push({ g, x, sure: ok, act: ok ? "update" : "skip", why: `${near.length > 1 ? `${near.length} guests have this name, for example` : clash ? "Same name, different mobile number" : ok ? "In the list" : claimed.has(x.id) && exact.length ? "This name is repeated in Excel. In the list" : "Similar name in the list"}: ${tell(x)}` });
     } else if (twin) match.push({ g, x: null, sure: false, act: "skip", why: `Similar name in this Excel file: ${tell(twin)}` });
     else out.push(g);
   }
-  return { out, match, block, warn, skipped };
+  return { out, match, warn, skipped };
 }
 function importCheck() {
   if (IMP.map.name === "") return toast("Select the guest name column.");
@@ -1577,9 +1578,21 @@ function importCheck() {
   IMP.res = buildImport(); IMP.replace = false; drawCheck();
 }
 /* What an Excel row changes in an existing guest. A blank cell in Excel never removes anything. */
-function mergeGuest(x, g, replace) {
-  const p = {}, put = (k, v) => { if (v && v !== x[k] && (!x[k] || replace)) p[k] = v; };
-  for (const k of ["mobile", "category", "family", "relation", "place", "name_gu", "hotel"]) put(k, g[k]);
+/* True when one name is the other with a word added: "Manan" and "Manan Bhatt" */
+const wordsIn = (a, b) => { const A = nameKey(a).split(" ").filter(Boolean), B = new Set(nameKey(b).split(" ")); return A.length > 0 && A.every(w => B.has(w)); };
+/* m.sure = clearly the same guest. Otherwise the person chose Update after checking, so the Excel name and mobile are used. */
+function mergeGuest(m, replace) {
+  replace = replace || !m.sure;
+  const { x, g } = m, p = {}, longer = wordsIn(x.name, g.name) && nameKey(g.name) !== nameKey(x.name), shorter = wordsIn(g.name, x.name) && nameKey(g.name) !== nameKey(x.name);
+  if (g.name !== x.name && (!m.sure || longer || replace && !shorter)) {
+    p.name = g.name;
+    // The old Gujarati spelling would show the wrong name on the invitation
+    if (g.name_gu) p.name_gu = g.name_gu; else if (x.name_gu && !nearName(nameKey(x.name), nameKey(g.name))) p.name_gu = "";
+  }
+  if (!m.sure && g.mobile && g.mobile !== x.mobile) p.mobile = g.mobile;
+  const put = (k, v) => { if (v && v !== x[k] && (!x[k] || replace)) p[k] = v; };
+  for (const k of ["mobile", "category", "family", "relation", "place", "name_gu", "hotel"]) if (!(k in p)) put(k, g[k]);
+  if (p.mobile && m.shared) p.shared_mobile = true;
   if (replace && g.serial_no && g.serial_no !== x.serial_no) p.serial_no = g.serial_no;
   if (g.note && !(x.note || "").includes(g.note)) p.note = [x.note, g.note].filter(Boolean).join("; ");
   const inv = { ...x.invites }; let ch = false;
@@ -1595,28 +1608,34 @@ function changeText(x, p) {
   const v = (k, y) => k === "mobile" ? showPhone(y) : y;
   return describe({ changes: Object.fromEntries(Object.keys(p).map(k => [k, [v(k, x[k]), v(k, p[k])]])) }).join("; ");
 }
-const ACTS = { update: "Update", add: "Add as new", skip: "Skip" };
-const importRows = () => [...IMP.res.out, ...IMP.res.match.filter(m => m.act === "add").map(m => m.g)];
-const importUpdates = () => IMP.res.match.filter(m => m.act === "update" && m.x).map(m => ({ ...m, patch: mergeGuest(m.x, m.g, IMP.replace) }));
+const ACTS = { update: "Update", add: "Add separately", skip: "Skip" };
+const importRows = () => [...IMP.res.out, ...IMP.res.match.filter(m => m.act === "add").map(m => m.shared ? { ...m.g, shared_mobile: true } : m.g)];
+const importUpdates = () => IMP.res.match.filter(m => m.act === "update" && m.x).map(m => ({ ...m, patch: mergeGuest(m, IMP.replace) }));
+/* Two Excel rows must not update the same guest */
+const takenBy = m => IMP.res.match.find(o => o !== m && o.act === "update" && o.x && m.x && o.x.id === m.x.id);
 function drawCheck() {
-  const { match, block, warn, skipped } = IMP.res, add = importRows(), upAll = importUpdates(), up = upAll.filter(u => Object.keys(u.patch).length), same = upAll.length - up.length, all = [...add, ...upAll.map(u => u.g)], n = add.length + up.length;
+  const { match, warn, skipped } = IMP.res, add = importRows(), upAll = importUpdates(), up = upAll.filter(u => Object.keys(u.patch).length), same = upAll.length - up.length, all = [...add, ...upAll.map(u => u.g)], n = add.length + up.length;
   const li = (t, a) => a.length ? `<details><summary>${t}</summary><ul>${a.slice(0, 300).map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "";
-  const row = m => { const p = m.x ? mergeGuest(m.x, m.g, IMP.replace) : {}, t = m.x ? changeText(m.x, p) : ""; return `<div class="mt"><div><b>${esc(m.g.name)}</b> ${esc(showPhone(m.g.mobile))}<div class="meta">${esc(m.why)}</div>${m.x && m.act === "update" ? `<div class="chg">${t ? esc(t) : "Nothing new in Excel"}</div>` : ""}</div><select data-mk="${m.g.id}" aria-label="Action for ${esc(m.g.name)}">${Object.entries(ACTS).filter(([k]) => k === "skip" || (k === "update" ? m.x : !m.noAdd)).map(([k, l]) => `<option value="${k}" ${m.act === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>`; };
-  const sure = match.filter(m => m.sure), ask2 = match.filter(m => !m.sure), open = new Set($$("#dlg details[data-o][open]").map(x => x.dataset.o));
+  const row = m => { const p = m.x ? mergeGuest(m, IMP.replace) : {}, t = m.x ? changeText(m.x, p) : ""; return `<div class="mt"><div><b>${esc(m.g.name)}</b> ${esc(showPhone(m.g.mobile))}<div class="meta">${esc(m.why)}</div>${m.x && m.act === "update" ? `<div class="chg">${t ? esc(t) : "Nothing new in Excel"}</div>` : ""}${m.act === "add" && m.shared ? `<div class="chg">A separate guest with the same mobile number</div>` : ""}</div><select data-mk="${m.g.id}" aria-label="Action for ${esc(m.g.name)}">${Object.entries(ACTS).filter(([k]) => k !== "update" || m.x).map(([k, l]) => `<option value="${k}" ${m.act === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>`; };
+  const changed = m => Object.keys(mergeGuest(m, IMP.replace)).length > 0, sure = match.filter(m => m.sure).sort((a, b) => changed(b) - changed(a)), ask2 = match.filter(m => !m.sure), open = new Set($$("#dlg details[data-o][open]").map(x => x.dataset.o));
+  const diff = IMP.replace ? [] : sure.filter(m => m.act === "update").map(m => { const a = mergeGuest(m, false), b = mergeGuest(m, true), only = Object.fromEntries(Object.entries(b).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(a[k]))); if (only.invites && a.invites) only.invites = b.invites; return Object.keys(only).length ? `${m.x.name}: ${changeText(m.x, only)}` : ""; }).filter(Boolean);
   const d = openDlg(`${head("Check before importing")}<div class="db"><div class="vm big"><span>New guests<b>${add.length}</b></span><span>Updated<b>${up.length}</b></span><span>No change<b>${same}</b></span></div>${skipped ? `<div class="meta">${skipped} blank or total rows will be skipped.</div>` : ""}
     ${match.some(m => m.x) ? `<fieldset class="rad"><legend>When a guest is already in the list</legend><label class="ck"><input type="radio" name="rep" value="" ${IMP.replace ? "" : "checked"}><span>Fill in only the missing details<br><span class="meta">Details already in the app stay as they are</span></span></label><label class="ck"><input type="radio" name="rep" value="1" ${IMP.replace ? "checked" : ""}><span>Use the Excel details<br><span class="meta">Different details in the app are replaced. Blank Excel cells change nothing</span></span></label></fieldset>` : ""}
-    ${ask2.length ? `<div class="note"><b>Please check these: ${ask2.length}</b><br>They are skipped unless you choose otherwise.${ask2.map(row).join("")}</div>` : ""}
-    ${sure.length ? `<details class="share" data-o="sure" ${open.has("sure") ? "open" : ""}><summary><b>Same name found in the list: ${sure.length}</b></summary>${sure.map(row).join("")}</details>` : ""}
-    ${block.length ? `<div class="err">Repeated mobile numbers inside this Excel file: ${block.length}. These rows will not be added.${li("View details", block)}</div>` : ""}
+    ${diff.length ? `<div class="err"><b>${diff.length} ${diff.length === 1 ? "guest has" : "guests have"} different details in Excel.</b> They will not change unless you select “Use the Excel details” above.${li("View the differences", diff)}</div>` : ""}
+    ${ask2.length ? `<div class="note"><b>Please check these: ${ask2.length}</b><br><b>Update</b> changes the guest in the app to the Excel name and details. <b>Add separately</b> keeps both. Nothing happens to skipped rows.<label class="f" style="margin:10px 0 4px">Set all of these to<select id="mall"><option value="">Choose…</option>${Object.entries(ACTS).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>${ask2.map(row).join("")}</div>` : ""}
+    ${sure.length ? `<details class="share" data-o="sure" ${open.has("sure") ? "open" : ""}><summary><b>Already in the list: ${sure.length}</b> (${sure.filter(changed).length} with changes)</summary>${sure.map(row).join("")}</details>` : ""}
     <div class="scroll prev"><table><thead><tr><th>In this Excel file</th><th>Entries</th><th>Invited</th><th>Coming</th></tr></thead><tbody>${S.functions.map(f => { const s = stats(f, all); return `<tr><td>${esc(f.name)}</td><td>${s.guests}</td><td>${s.total}</td><td>${s.yes}</td></tr>`; }).join("")}</tbody></table></div><div class="meta">Compare these totals with your Excel file. Skipped rows are not counted.</div>
     ${add.length ? `<div class="scroll prev"><table><thead><tr><th>New guests</th><th>Mobile</th><th>Category</th><th>Total</th></tr></thead><tbody>${add.slice(0, 5).map(g => `<tr><td>${esc(g.name)}</td><td>${esc(showPhone(g.mobile))}</td><td>${esc(g.category)}</td><td>${g.family || ""}</td></tr>`).join("")}</tbody></table></div>` : ""}
     ${warn.length ? `<div class="note">Values needing attention: ${warn.length}${li("View details", warn)}</div>` : ""}</div>
     <div class="df"><button class="btn" data-act="impBack">Back</button><button class="btn pri" data-act="impGo" ${n ? "" : "disabled"}>${n ? [add.length && `Add ${add.length}`, up.length && `${add.length ? "update" : "Update"} ${up.length}`].filter(Boolean).join(", ") : "Nothing to import"}</button></div>`);
-  d.onchange = e => { const k = e.target.dataset.mk, y = d.scrollTop; if (k) match.find(m => m.g.id === k).act = e.target.value; else if (e.target.name === "rep") IMP.replace = !!e.target.value; else return; drawCheck(); d.scrollTop = y; };
+  d.onchange = e => { const k = e.target.dataset.mk, y = d.scrollTop; if (k) { const m = match.find(m => m.g.id === k), o = e.target.value === "update" && takenBy(m); if (o) toast(`${o.g.name} already updates this guest. Choose “Add separately” or skip one of them.`); else m.act = e.target.value; }
+    else if (e.target.id === "mall") { const v = e.target.value; if (!v) return; let left = 0; for (const m of ask2) m.act = "skip"; if (v !== "skip") for (const m of ask2) { if (v === "add" || m.x && !takenBy(m)) m.act = v; else left++; } if (left) toast(`${left} ${left === 1 ? "row" : "rows"} could not be updated and stay skipped`); }
+    else if (e.target.name === "rep") IMP.replace = !!e.target.value; else return; drawCheck(); d.scrollTop = y; };
 }
 async function importRun() {
   const rows = importRows(), ups = importUpdates().filter(u => Object.keys(u.patch).length), bs = $$("#dlg .df button"), total = rows.length + ups.length; bs.forEach(b => b.disabled = true); IMP.ids = []; IMP.prev = []; let err; const failed = [], show = () => { bs.at(-1).textContent = `Saving ${IMP.ids.length + IMP.prev.length + failed.length} of ${total}…`; };
   // Rows with their own serial number go first so that automatic numbers continue after them
+  if (rows.some(g => g.shared_mobile)) for (const g of rows) g.shared_mobile = !!g.shared_mobile; // every row needs the same columns
   rows.sort((a, b) => (a.serial_no === null) - (b.serial_no === null));
   for (let i = 0; i < ups.length; i += 6) {
     await Promise.all(ups.slice(i, i + 6).map(async u => { try { await db.update("guests", u.x.id, u.patch, u.x.updated_at); IMP.prev.push({ id: u.x.id, old: Object.fromEntries(Object.keys(u.patch).map(k => [k, u.x[k] ?? null])) }); } catch (e) { console.error(e); failed.push(u.x.name); } })); show();

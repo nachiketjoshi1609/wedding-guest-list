@@ -179,6 +179,7 @@ body.ro .btn[data-act]:not([data-act=tab]):not([data-act=fn]):not([data-act=open
 body.ro :is(.gsel,#gall,[data-tsel],#qform,#rqf,#setForm,#budForm,.fab,.wab,.df,#dlg .share,.panel:has([data-act=names])){display:none!important}
 body.ro :is([data-act=editT],[data-act=editE],[data-act=statusT]){pointer-events:none}body.ro .tk{padding-left:4px}body.ro #cnt .meta{display:none}body.ro :is(input,select,textarea):disabled{opacity:1;color:var(--ink);background:#FBF5EA;-webkit-text-fill-color:var(--ink)}
 [data-k][hidden]{display:none!important}
+.gcard{max-width:600px;margin:0 auto}.gcard img{display:block;width:100%;height:auto;border-radius:8px;box-shadow:0 6px 26px #33141c40}.gcard img[hidden]{display:none}.gbt{display:grid;gap:10px;margin-top:16px}.gbt .btn{min-height:52px;font-size:17px}
 </style>
 </head>
 <body data-tab="login">
@@ -397,7 +398,7 @@ function fail(e) {
   if (e?.conflict) { toast("Someone else has just updated this entry. The latest details are now loaded. Please try again."); return refresh(); }
   const dm = dupMsg(e); if (dm) return toast(dm);
   if (/JWT|session/i.test(e?.message || "")) { toast("Your session has expired. Please sign in again."); return; }
-  if (/serial_no|relation|family|rsvp|hotel|sent_functions|name_gu|venue_gu|map_url|title|lang|templates|host_|budget|vendors|expenses|tasks|event_id|events|delete_reason|shared_mobile/.test(e?.message || "") && /column|schema/.test(e.message)) { toast("Database update required. Run supabase-update-11.sql in Supabase first."); return; }
+  if (/serial_no|relation|family|rsvp|hotel|sent_functions|name_gu|venue_gu|map_url|title|lang|templates|host_|budget|vendors|expenses|tasks|event_id|events|delete_reason|shared_mobile/.test(e?.message || "") && /column|schema/.test(e.message)) { toast("Database update required. Run supabase-update-12.sql in Supabase first."); return; }
   toast(navigator.onLine === false ? "You are offline. Changes were not saved." : "Something went wrong: " + (e?.message || "unknown error"));
 }
 function ask(msg, okText, danger) {
@@ -762,11 +763,13 @@ function salute(g, lang, plain) {
   const most = Math.max(0, ...fnsOf(g).map(f => g.invites[f.id].n)), fam = !isFamily && most > 1 && most >= (g.family || 0) && g.title !== "couple" || !isFamily && g.title === "couple" && most > 2 && most >= (g.family || 0);
   return `${plain ? "" : gu ? "આદરણીય " : "Respected "}${t ? t + " " : ""}${name}${fam ? (gu ? " તથા પરિવાર" : " and family") : ""}`;
 }
-function messageFor(g, cards, tpl, lang) {
+function messageFor(g, cards, tpl, lang, link) {
   const v = { guest: salute(g, lang), person: salute(g, lang, true), name: lang === "gu" ? g.name_gu || g.name : g.name, functions: fnsOf(g).map(f => fnText(f, lang)).join("\n\n"), links: cards.map(c => `${c.title}: ${db.url(c.path)}`).join("\n"), host: (lang === "gu" ? S.settings.host_gu : S.settings.host_en) || "" };
-  const text = tpl[lang] || tpl[lang === "gu" ? "en" : "gu"] || "";
+  let text = tpl[lang] || tpl[lang === "gu" ? "en" : "gu"] || "";
+  v.card = link ? (lang === "gu" ? "💌 *આપની આમંત્રણ પત્રિકા* (ખોલવા માટે સ્પર્શ કરો):\n" : "💌 *Your invitation card* (tap to open):\n") + link : "";
+  if (tpl.inv && link && !text.includes("{card}")) { const P = text.split(/\n[ \t]*\n/), at = P.findIndex(p => p.includes("{functions}")), i = at < 0 ? P.length : at > 0 && /^\s*💫/.test(P[at - 1]) ? at - 1 : at; P.splice(i, 0, "{card}"); text = P.join("\n\n"); }
   // Leave out a paragraph when its cards, or the functions, are not available
-  return text.split(/\n[ \t]*\n/).filter(p => !(p.includes("{links}") && !v.links || p.includes("{functions}") && !v.functions || p.includes("{host}") && !v.host)).join("\n\n").replace(/\{(guest|person|name|functions|links|host)\}/g, (_, k) => v[k]).replace(/[ \t]+$/gm, "").trim();
+  return text.split(/\n[ \t]*\n/).filter(p => !(p.includes("{links}") && !v.links || p.includes("{card}") && !v.card || p.includes("{functions}") && !v.functions || p.includes("{host}") && !v.host)).join("\n\n").replace(/\{(guest|person|name|functions|links|card|host)\}/g, (_, k) => v[k]).replace(/[ \t]+$/gm, "").trim();
 }
 /* ------------------------------ Invitation card image, made for each guest ------------------------------ */
 const CARD = {
@@ -848,11 +851,48 @@ function showCard(g) {
     if (job !== cardJob || !$("#cimg")) return; cardFile = f; const im = $("#cimg"), u = URL.createObjectURL(f); im.onload = () => { URL.revokeObjectURL(u); im.hidden = false; $("#cwait").hidden = true; }; im.src = u; $$("[data-needcard]").forEach(b => b.disabled = b.dataset.off === "1");
   }).catch(e => { console.error(e); const w = $("#cwait"); if (job === cardJob && w) w.textContent = "The card could not be created. Check your connection and open this window again."; });
 }
+/* ------------------------------ A card link for each guest ------------------------------ */
+const cardCode = (g, lang, style) => btoa(String.fromCharCode(...g.id.replace(/-/g, "").match(/../g).map(h => parseInt(h, 16)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") + (lang === "gu" ? "g" : "e") + style[0];
+const cardUrl = (g, lang, style) => location.href.split(/[?#]/)[0].replace(/[^/]*$/, "") + "invite.html?i=" + cardCode(g, lang, style);
+let CARDS_ON = null;
+const cardCall = async (cfg, id) => { const r = await fetch(cfg.url.replace(/\/$/, "") + "/rest/v1/rpc/invitation_card", { method: "POST", headers: { apikey: cfg.key, "Content-Type": "application/json" }, body: JSON.stringify({ p_id: id }), cache: "no-store" }); if (!r.ok) throw new Error(await r.text()); const t = await r.text(); return t ? JSON.parse(t) : null; };
+/* A link is put in messages only after checking that it will really open */
+async function checkCards() {
+  if (CARDS_ON || DEMO || RO) return; const g = live()[0]; if (!g) return;
+  try { const [c, p] = await Promise.all([cardCall(window.GUEST_CONFIG, g.id), fetch("invite.html", { cache: "no-store" })]); CARDS_ON = !!c && p.ok && /og:image/.test(await p.text()); } catch (e) { console.error(e); CARDS_ON = false; }
+}
+/* Opens the chat of this number directly, with the message written */
+function waOpen(m, text) {
+  const q = `phone=${m}&text=${encodeURIComponent(text)}`;
+  if (!matchMedia("(pointer:coarse)").matches) { window.open("https://web.whatsapp.com/send?" + q, "whatsapp"); return; }
+  const t = setTimeout(() => { if (!document.hidden) location.href = "https://api.whatsapp.com/send?" + q; }, 2500); // only when the app did not open
+  document.addEventListener("visibilitychange", () => clearTimeout(t), { once: true }); addEventListener("pagehide", () => clearTimeout(t), { once: true });
+  location.href = "whatsapp://send?" + q;
+}
+/* The page a guest sees from the link. It always shows the latest time and place. */
+async function openCard(cfg, code) {
+  document.body.dataset.tab = "view"; $("#main").hidden = false; $("#title").textContent = COUPLE; document.title = `${COUPLE} | Wedding Invitation`; $("#who").innerHTML = "";
+  const say = (a, b, again) => { $("#main").innerHTML = `<section class="panel" style="text-align:center" role="status"><h2>${a}</h2><p>${b}</p>${again ? `<button class="btn pri" onclick="location.reload()">ફરી ખોલો / Try again</button>` : ""}</section>`; };
+  const m = code.match(/^([A-Za-z0-9_-]{22})([ge])([irp])$/), gone = () => say("આ આમંત્રણ ઉપલબ્ધ નથી.", "This invitation is not available. Please contact the family."); if (!m) return gone();
+  const h = [...atob(m[1].replace(/-/g, "+").replace(/_/g, "/") + "==")].map(c => c.charCodeAt(0).toString(16).padStart(2, "0")).join(""), id = h.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5"), style = Object.keys(CARD).find(k => k[0] === m[3]); let lang = m[2] === "g" ? "gu" : "en", D;
+  say("આમંત્રણ ખૂલી રહ્યું છે…", "Opening your invitation…");
+  try { D = await cardCall(cfg, id); } catch (e) { console.error(e); return say("આમંત્રણ ખૂલી શક્યું નથી.", "The invitation could not be opened. Check your internet connection.", true); }
+  if (!D || !D.functions.length) return gone(); S.functions = D.functions; S.settings = { host_gu: D.host_gu, host_en: D.host_en };
+  const page = async () => {
+    document.documentElement.lang = lang; const gu = lang === "gu"; $("#who").innerHTML = `<button id="vlang">${gu ? "English" : "ગુજરાતી"}</button>`; $("#vlang").onclick = () => { lang = gu ? "en" : "gu"; page(); };
+    $("#main").innerHTML = `<div class="gcard"><div class="panel" id="gwait" role="status" style="text-align:center">…</div><img id="gimg" alt="" hidden><div class="gbt">${D.functions.filter(f => /^https?:\/\//.test(f.map_url)).map(f => `<a class="btn" target="_blank" rel="noopener" href="${esc(f.map_url)}">📍 ${esc(gu ? fnGu(f) : f.name)}: ${gu ? "સ્થળનો નકશો" : "Open map"}</a>`).join("")}<button class="btn pri" id="gsv" disabled>${gu ? "પત્રિકા સાચવો" : "Save the card"}</button></div></div>`;
+    try {
+      const f = await drawCard(D.guest, lang, style), im = $("#gimg"); im.alt = [salute(D.guest, lang), ...D.functions.map(x => { const p = fnParts(x, lang); return [p.name, p.date, ...p.times, p.venue].filter(Boolean).join(", "); })].join(". "); im.src = URL.createObjectURL(f); im.hidden = false; $("#gwait").hidden = true; const b = $("#gsv"); b.disabled = false; b.onclick = () => download(f, f.name);
+    } catch (e) { console.error(e); $("#gwait").innerHTML = `<h2>${esc(salute(D.guest, lang))}</h2><p style="white-space:pre-line">${esc(D.functions.map(x => fnText(x, lang)).join("\n\n"))}</p>`; }
+  };
+  page();
+}
 const isPhone = () => matchMedia("(pointer:coarse)").matches && canShareFiles();
 /* This address keeps emojis intact when WhatsApp opens */
 const waLink = (m, text) => `https://api.whatsapp.com/send?phone=${m}&text=${encodeURIComponent(text)}`;
 let SEND = null;
-function sendView(id, change) {
+async function sendView(id, change) {
+  if (!CARDS_ON) await Promise.race([checkCards(), new Promise(ok => setTimeout(ok, 2500))]);
   const g = S.guests.find(x => x.id === id); if (!g) return toast("Guest not found.");
   const T = templates(); const g0 = g; SEND = change && SEND?.id === id ? { ...SEND, ...change } : { id, tpl: "family", lang: g.lang || S.settings.lang || "gu", off: [], style: SEND?.style || "ivory", title: g0.title || "" };
   const t = T.find(x => x.id === SEND.tpl) || T[0], lang = SEND.lang, uses = (t[lang] || "").includes("{links}"), cs = cardsOf(g), on = cs.filter(c => !SEND.off.includes(c.id)), miss = uses ? noCard(g) : [], sug = g.name_gu || guessGu(bareName(g.name)), noDate = fnsOf(g).filter(f => !f.event_date), none = !fnsOf(g).length, stop = t.inv && none;
@@ -866,13 +906,13 @@ function sendView(id, change) {
     ${stop ? `<div class="err">No function is selected for this guest, so an invitation cannot be sent. <button class="btn" data-act="edit" data-id="${g.id}">Select functions</button></div>` : ""}
     ${t.inv && !none ? `<div class="share"><h3>Invitation card</h3><div class="seg three" role="group" aria-label="Card design">${Object.entries(CARD).map(([k, c]) => `<button data-act="cstyle" data-v="${k}" aria-pressed="${SEND.style === k}">${c.name}</button>`).join("")}</div>
       <div id="cwait" class="meta" role="status">Creating the card…</div><img id="cimg" class="cimg" alt="Invitation card for ${esc(g.name)}" hidden>
-      <div class="meta">${isPhone() ? "Select “Send card”, choose WhatsApp and then select this guest." : "Select “Copy card and open chat”. In the chat, press Ctrl + V to add the card, then send it."}</div>
-      <button class="btn" data-act="cdown" data-needcard disabled>Download card</button></div>` : ""}
+      <div class="meta">${CARDS_ON ? `The chat of <b>${esc(g.name)}</b> opens directly, with the message and the card link. The guest taps the link to see this card.` : ""} ${isPhone() ? "To add the picture too, touch and hold the message box in WhatsApp and select Paste." : "To add the picture too, press Ctrl + V in the chat."}</div>${CARDS_ON === false ? `<div class="err">Card links are not ready. Run supabase-update-12.sql in Supabase, and upload invite.html and invite.jpg to GitHub. Until then the message has no card link.</div>` : ""}
+      <button class="btn" data-act="cdown" data-needcard disabled>Download card</button>${isPhone() ? `<button class="btn" data-act="cardShare" data-id="${g.id}" data-needcard disabled>Send picture (choose the contact yourself)</button>` : ""}</div>` : ""}
     ${uses ? cs.map(c => `<label class="ck"><input type="checkbox" data-card="${c.id}" ${on.includes(c) ? "checked" : ""}><span class="grow">${esc(c.title)}</span><a href="${esc(db.url(c.path))}" target="_blank" rel="noopener">View</a></label>`).join("") + (cs.length ? `<button class="btn" id="fileBtn" data-act="file" data-id="${g.id}" disabled>Preparing file…</button>` : "") : ""}
     ${noDate.length ? `<div class="note">Date not set: ${esc(noDate.map(f => f.name).join(", "))}. Add it in the Functions tab.</div>` : ""}
     ${!S.settings[lang === "gu" ? "host_gu" : "host_en"] ? `<div class="note">The host family name is blank. Add it in Functions &gt; Message settings.</div>` : ""}
-    <label class="f">Message with the card (you can edit it)<textarea id="stext" rows="14" lang="${lang}">${esc(messageFor({ ...g, title: SEND.title }, on, t, lang))}</textarea></label><button class="btn" data-act="copyMsg">Copy message</button></div>
-    <div class="df">${t.inv ? `<button class="btn" data-act="waGo" data-id="${g.id}" ${g.mobile && !stop ? "" : "disabled"}>Message only</button><button class="btn wa" data-act="cardGo" data-id="${g.id}" data-needcard data-off="${stop || !g.mobile && !isPhone() ? 1 : 0}" disabled>${isPhone() ? "Send card" : "Copy card and open chat"}</button>` : `<button class="btn wa" data-act="waGo" data-id="${g.id}" ${g.mobile ? "" : "disabled"}>Open WhatsApp</button>`}</div>`);
+    <label class="f">Message with the card (you can edit it)<textarea id="stext" rows="14" lang="${lang}">${esc(messageFor({ ...g, title: SEND.title }, on, t, lang, t.inv && !none && CARDS_ON ? cardUrl(g, lang, SEND.style) : ""))}</textarea></label><button class="btn" data-act="copyMsg">Copy message</button></div>
+    <div class="df">${t.inv ? `<button class="btn wa" data-act="cardGo" data-id="${g.id}" data-needcard data-off="${stop || !g.mobile ? 1 : 0}" disabled>Open WhatsApp chat</button>` : `<button class="btn wa" data-act="waGo" data-id="${g.id}" ${g.mobile ? "" : "disabled"}>Open WhatsApp</button>`}</div>`);
   d.scrollTop = y;
   if (t.inv && !none) showCard({ ...g, title: SEND.title });
   d.onchange = async e => {
@@ -901,7 +941,7 @@ function tplForm(id) {
   const t = templates().find(x => x.id === id) || { name: "", gu: "{guest},\nસાદર નમસ્કાર.\n\n\n\n{host}", en: "{guest},\n\n\n\n{host}" }, std = TPL.some(x => x.id === id), changed = std && S.settings.templates?.[id];
   openDlg(`<form id="tform">${head(id ? "Edit message" : "Add message")}<div class="db"><label class="f">Message name<input name="name" required value="${esc(t.name)}"></label>
     <label class="f">Gujarati<textarea name="gu" rows="13" lang="gu">${esc(t.gu)}</textarea></label><label class="f">English<textarea name="en" rows="11" lang="en">${esc(t.en)}</textarea></label>
-    <div class="meta">{guest} = respectful greeting with name, {person} = name with title only, {functions} = functions the guest is invited to, {links} = invitation card links, {host} = host family</div></div>
+    <div class="meta">{guest} = respectful greeting with name, {person} = name with title only, {functions} = functions the guest is invited to, {links} = uploaded card links, {card} = link to the guest’s own card, {host} = host family</div></div>
     <div class="df">${changed ? `<button type="button" class="btn" data-act="resetTpl" data-id="${esc(id)}">Restore original</button>` : id && !std ? `<button type="button" class="btn" data-act="resetTpl" data-id="${esc(id)}">Delete</button>` : ""}<button class="btn pri">Save</button></div></form>`);
   $("#tform").onsubmit = e => submit(e, fd => { const k = id || "c" + uid().slice(0, 8); return db.update("settings", 1, { templates: { ...(S.settings.templates || {}), [k]: { name: fd.get("name").trim(), gu: fd.get("gu"), en: fd.get("en"), ...(std ? {} : { custom: true }) } } }); });
 }
@@ -930,7 +970,7 @@ function totals() {
   return { cost: sum("cost") + other, paid: sum("paid") + other, bal: sum("bal"), other, budget: +S.settings.budget || 0 };
 }
 function vMoney() {
-  if (S.needUpdate) { $("#main").innerHTML = `<section class="panel"><h2>Expenses</h2><div class="note">Database update required. Run supabase-update-11.sql in Supabase, then reload this page.</div></section>`; return; }
+  if (S.needUpdate) { $("#main").innerHTML = `<section class="panel"><h2>Expenses</h2><div class="note">Database update required. Run supabase-update-12.sql in Supabase, then reload this page.</div></section>`; return; }
   const t = totals(), L = liveV().sort((a, b) => (a.service || "").localeCompare(b.service || "") || a.name.localeCompare(b.name)), O = liveE().filter(e => !e.vendor_id).sort((a, b) => (b.paid_on || "").localeCompare(a.paid_on || ""));
   const up = L.map(v => ({ v, d: due(v) })).filter(x => x.d.bal && x.v.due_date).sort((a, b) => a.v.due_date.localeCompare(b.v.due_date)), cat = new Map();
   for (const v of L) cat.set(v.service || "Other", (cat.get(v.service || "Other") || 0) + due(v).cost); for (const e of O) cat.set(e.category || "Other", (cat.get(e.category || "Other") || 0) + +e.amount);
@@ -1007,7 +1047,7 @@ function badge() {
   b.innerHTML = `Tasks${n ? ` <span class="bdg" aria-label="${n} overdue">${n}</span>` : ""}`;
 }
 function vTasks() {
-  if (S.needTasks) { $("#main").innerHTML = `<section class="panel"><h2>Tasks</h2><div class="note">Database update required. Run supabase-update-11.sql in Supabase, then reload this page.</div></section>`; return; }
+  if (S.needTasks) { $("#main").innerHTML = `<section class="panel"><h2>Tasks</h2><div class="note">Database update required. Run supabase-update-12.sql in Supabase, then reload this page.</div></section>`; return; }
   $("#main").innerHTML = `<div id="ttop"></div><div class="seg" role="group" aria-label="View" style="margin-bottom:14px"><button data-act="tview" data-v="list" aria-pressed="${V.tview === "list"}">Tasks</button><button data-act="tview" data-v="plan" aria-pressed="${V.tview === "plan"}">Schedule</button></div>${V.tview === "plan" ? `<div id="plan"></div>` : `
   <form class="panel" id="qform"><label class="f" for="qt">Add tasks quickly<span class="meta" style="display:block;font-weight:400">Write one task on each line. Add the person and deadline now or later.</span></label><textarea id="qt" rows="2" placeholder="Confirm the caterer&#10;Book the priest"></textarea>
     <div class="two" style="margin-top:8px"><label class="f">Responsible person<input id="qp" list="tp" autocomplete="off"></label><label class="f">Deadline<input id="qd" type="date"></label></div>
@@ -1265,7 +1305,7 @@ function viewMsg(l) {
     : `🌸 *Wedding Guest List* 🌸\n\nRespected ${nice(bareName(l.name))},\n\nWe are sharing the guest list for the wedding of Nachiket and Darshini for you to look through. If anyone has been missed, or if something is not right, kindly let us know.\n\n${viewUrl(l)}\n\nThis link works only until ${till}. As it contains guests’ personal details, please do not forward it to anyone else.${host ? "\n\n" + host : ""}`;
 }
 function linksView() {
-  if (S.needLinks) return void openDlg(`${head("Share view only")}<div class="db"><div class="note">Database update required. Run supabase-update-11.sql in Supabase, then reload this page.</div></div>`);
+  if (S.needLinks) return void openDlg(`${head("Share view only")}<div class="db"><div class="note">Database update required. Run supabase-update-12.sql in Supabase, then reload this page.</div></div>`);
   const L = [...S.view_links].sort((a, b) => b.created_at.localeCompare(a.created_at)), mine = L.find(l => l.created_by === S.me.id && l.reply_mobile)?.reply_mobile || "";
   openDlg(`${head("Share view only")}<div class="db"><div class="meta">The person can only look. They do not sign in, and they cannot add, change, delete or download anything. The link stops working after 7 days.</div>
     <form id="lform" class="share" novalidate><h3>New link</h3><fieldset class="rad"><legend>What can they see?</legend><label class="ck"><input type="radio" name="kind" value="guests" checked><span>Guest list only<br><span class="meta">For elders checking the names</span></span></label><label class="ck"><input type="radio" name="kind" value="full"><span>The whole app<br><span class="meta">Guests with mobile numbers, summary, tasks, schedule, functions and history</span></span></label></fieldset><label class="f">Name<input name="name" autocomplete="off"></label><label class="f">Their mobile no.<input name="mobile" type="tel" autocomplete="off"></label>
@@ -1656,7 +1696,7 @@ async function importUndo() {
 /* ------------------------------ Actions ------------------------------ */
 const A = {
   tab(b) { if (V.drill) { closeDrill(false); history.replaceState(null, ""); } V.tab = b.dataset.v; render(); scrollTo(0, 0); },
-  links() { linksView(); }, linkSend(b) { linkSend(b.dataset.id); }, linkGo(b) { window.open(waLink(b.dataset.m, $("#ltext").value), "_blank", "noopener"); },
+  links() { linksView(); }, linkSend(b) { linkSend(b.dataset.id); }, linkGo(b) { waOpen(b.dataset.m, $("#ltext").value); },
   async linkStop(b) { const l = S.view_links.find(x => x.id === b.dataset.id); if (await ask(`Stop the link shared with ${l.name}? It will stop working immediately.`, "Stop link")) { await db.update("view_links", l.id, { revoked_at: new Date().toISOString() }); await refresh(); linksView(); toast("Link stopped"); } },
   drill(b) { openDrill(JSON.parse(b.dataset.d)); }, drillBack() { history.back(); },
   fn(b) { if (V.tab === "summary") return openDrill({ fn: b.dataset.id }); V.fn = V.fn === b.dataset.id ? "" : b.dataset.id; V.tab = "guests"; render(); },
@@ -1674,20 +1714,21 @@ const A = {
   wa(b) { sendView(b.dataset.id); }, lang(b) { const id = SEND.id; sendView(id, { lang: b.dataset.v }); },
   async waGo(b) {
     const g = S.guests.find(x => x.id === b.dataset.id), text = $("#stext").value, gu = $("#sgu")?.value.trim();
-    window.open(waLink(g.mobile, text), "_blank", "noopener");
+    waOpen(g.mobile, text);
     if (gu && gu !== g.name_gu) await saveGuest(g.id, { name_gu: gu }).catch(fail); return markInvited(g);
   },
   cstyle(b) { sendView(SEND.id, { style: b.dataset.v }); }, cdown() { if (cardFile) download(cardFile, cardFile.name); },
+  async cardShare(b) {
+    const g = S.guests.find(x => x.id === b.dataset.id), text = $("#stext").value, f = cardFile; if (!f) return;
+    const all = { files: [f], text }, iOS = /iPhone|iPad/.test(navigator.userAgent);
+    try { await navigator.share(!iOS && navigator.canShare(all) ? all : { files: [f] }); } catch (e) { if (e.name === "AbortError") return; throw e; }
+    return markInvited(g);
+  },
   async cardGo(b) {
     const g = S.guests.find(x => x.id === b.dataset.id), text = $("#stext").value, f = cardFile; if (!f) return;
-    if (isPhone()) {
-      const all = { files: [f], text }, iOS = /iPhone|iPad/.test(navigator.userAgent);
-      try { await navigator.share(!iOS && navigator.canShare(all) ? all : { files: [f] }); } catch (e) { if (e.name === "AbortError") return; throw e; }
-    } else {
-      let copied = true; try { await navigator.clipboard.write([new ClipboardItem({ "image/png": f })]); } catch (e) { console.error(e); copied = false; download(f, f.name); }
-      window.open(waLink(g.mobile, text), "_blank", "noopener");
-      toast(copied ? "Card copied. Press Ctrl + V in the chat." : "The card was downloaded. Attach it in the chat.");
-    }
+    let copied = false; const copy = (async () => { try { await navigator.clipboard.write([new ClipboardItem({ "image/png": f })]); copied = true; } catch (e) { console.error(e); } })();
+    await Promise.race([copy, new Promise(ok => setTimeout(ok, 700))]); waOpen(g.mobile, text);
+    toast(copied ? "Card copied. You can paste it in the chat." : "Chat opened with the message.");
     return markInvited(g);
   },
   async copyMsg() { await navigator.clipboard.writeText($("#stext").value); toast("Message copied"); },
@@ -1700,7 +1741,7 @@ const A = {
   delR(b) { deleteForm("events", [b.dataset.id]); },
   remind(b) { remindView(b.dataset.p); }, rlang(b) { const m = $("#rmob").value; remindView($("[data-rp]").dataset.rp, b.dataset.v); $("#rmob").value = m; },
   async rgo() {
-    const m = phone($("#rmob").value), p = $("[data-rp]").dataset.rp; if (!phoneOk(m)) return toast("Enter a valid mobile number."); window.open(waLink(m, $("#rtext").value), "_blank", "noopener");
+    const m = phone($("#rmob").value), p = $("[data-rp]").dataset.rp; if (!phoneOk(m)) return toast("Enter a valid mobile number."); waOpen(m, $("#rtext").value);
     if (m !== personMobile(p)) { for (const t of liveT().filter(t => samePerson(t.person, p) && t.status !== "yes")) await db.update("tasks", t.id, { mobile: m }, t.updated_at); await refresh(); } $("#dlg").close();
   },
   delT(b) { deleteForm("tasks", [b.dataset.id]); },
@@ -1749,16 +1790,17 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && S.
 async function enter(user) {
   S.me = user; const d = await db.load();
   if (!d.members.some(m => m.user_id === user.id)) { S.me = null; await db.signOut(); throw new Error("This account does not have access to the guest list. See step 3 in the README."); }
-  Object.assign(S, d); $("#login").hidden = true; $("#main").hidden = $("#nav").hidden = false; render(); db.listen(refreshSoon);
+  Object.assign(S, d); $("#login").hidden = true; $("#main").hidden = $("#nav").hidden = false; render(); db.listen(refreshSoon); checkCards();
 }
 function loginErr(m) { $("#login").hidden = false; const x = $("#loginErr"); x.hidden = !m; x.textContent = m || ""; }
 (async () => {
   const cfg = window.GUEST_CONFIG || {}, vt = location.hash.match(/^#view=([0-9a-f]{48})$/)?.[1];
-  addEventListener("hashchange", () => { if (/^#(view|full)=/.test(location.hash)) location.reload(); });
+  addEventListener("hashchange", () => { if (/^#(view|full|card)=/.test(location.hash)) location.reload(); });
   if (!cfg.url || !cfg.key) { DEMO = true; $("#demo").hidden = false; db = demoStore(); await db.seed(); return enter({ id: "u1" }); }
   let role = ""; try { role = JSON.parse(atob(cfg.key.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).role; } catch { }
   if (cfg.key.startsWith("sb_secret_") || role === "service_role") return loginErr("config.js contains a SECRET key. Remove it immediately, replace that key in Supabase, and use the publishable key instead.");
   if (vt || /^#view=/.test(location.hash)) return openView(cfg, vt || "");
+  if (/^#card=/.test(location.hash)) return openCard(cfg, location.hash.slice(6));
   if (/^#full=/.test(location.hash)) return openFull(cfg, location.hash.match(/^#full=([0-9a-f]{48})$/)?.[1] || "");
   try {
     await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"; s.integrity = "sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p"; s.crossOrigin = "anonymous"; s.onload = ok; s.onerror = () => no(new Error("Unable to connect. Check your internet connection and reload the page.")); document.head.append(s); });
